@@ -46,7 +46,7 @@ Follows [rebing/graphql-laravel](https://github.com/rebing/graphql-laravel) 10.3
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 102 | 99 | 3 | 0 | 47 | 2026-12-30 |
+| core | 396 | 367 | 29 | 0 | 47 | 2026-12-30 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -58,6 +58,18 @@ PHP container injection, runtime reflection, global warning handlers and PHP eve
 loops have no direct equivalent. Configure routes, validation and tracing in the
 application. GET always runs read-only. Go accepts up to ten multipart files in top-level variables.
 Subscription operations execute once. Neither PHP package supplies a streaming transport.
+Type loading and visibility run at schema construction. Typed visitors expose the
+current scope. PHP stack getters, implementor-grouped lookahead output and exact AST source
+locations after array conversion are unavailable. Supply field rules directly
+instead of relying on PHP rule-prefix inference. Middleware implements the default
+CSRF decision tree. Use framework middleware for custom switches. The HTTP API
+uses native requests and responses instead of PSR factories. Cache expiry and
+driver selection belong to the configured store factory.
+
+A float outside the finite range produces a coercion error. Empty input objects
+remain objects when a resolver encodes them as JSON. PHP can encode them as
+empty arrays. Go preserves integer tokens in HTTP variables, including custom JSON values.
+
 See the [migration guide](docs/migrating-from-php.md) for examples.
 
 ## Installation and configuration
@@ -73,7 +85,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/m
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-40 tests · 47 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+48 tests · 47 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

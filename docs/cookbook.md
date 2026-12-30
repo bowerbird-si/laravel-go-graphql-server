@@ -85,3 +85,26 @@ Keep batching off unless your clients use it.
 Pass the application OpenTelemetry tracer in `SchemaConfig.Tracer` to emit operation and resolver spans.
 Spans use schema and field names. They omit raw documents, variable values and
 resolver results. Use the [migration guide](migrating-from-php.md) for a complete route.
+
+## Schedule related fields
+
+The execution queue collects deferred work across ready branches, including rows
+in different lists. A resolver queues its key and returns a pending result. On the
+first read, load all queued keys together and reuse the result for that request.
+A mutation finishes each top-level field before starting the next one.
+
+## Configure a schema
+
+Use `headers` for constant response headers, `max_batch_size` for the batch ceiling,
+and `execution_budget` to set the per-operation work limit. Set a field's complexity
+callback to account for a requested page size as well as the child selection.
+Use the [security guide](security.md) when enabling GET, cookie authentication or
+persisted operations.
+
+## Read the authenticated request
+
+Use `laravelgraphql.RequestFrom(ctx)` from a route resolver or policy to access
+the Laravel request, user and headers. Pass the original context to database calls
+and pending work. Direct calls to `Schema.Execute` use the caller's context.
+The schema options use zero for default limits. Set `escape_html` for escaped
+HTML characters in JSON responses.
