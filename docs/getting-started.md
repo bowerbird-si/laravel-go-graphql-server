@@ -5,7 +5,7 @@ Run a query against a schema in memory, then register the same schema with the L
 Use Go 1.27 or later and Laravel 0.7. Install the package in your application.
 
 ```sh
-go get github.com/bowerbird-si/laravel-go-graphql-server
+go get github.com/bowerbird-si/laravel-go-graphql-server@v0.1.0
 ```
 
 ```go

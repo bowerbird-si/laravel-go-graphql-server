@@ -10,7 +10,7 @@ license = "MIT"
 url = "https://github.com/rebing/graphql-laravel"
 
 [fixtures]
-source = "github.com/bowerbird-si/laravel-rust-graphql-server@7031399206ce387ada686fcb14a9ed3252c251e0:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-graphql-server@b7f525ee7d9a9986859370514bef32ddd6059edf:conformance/fixtures"
 path = "testdata/conformance"
 count = 47
 
@@ -168,13 +168,13 @@ tests = ["laravelgraphql/routes_test.go::TestColumns"]
 id = "uploads"
 upstream = "Multipart operations and Upload scalar"
 status = "covered"
-tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "upload_test.go::TestUpload"]
+tests = ["laravelgraphql/upload_test.go::TestUploadSize", "laravelgraphql/upload_test.go::TestUploadRoute", "upload_test.go::TestUpload"]
 
 [[ability]]
 id = "middleware"
 upstream = "Execution, context and resolver middleware"
 status = "covered"
-tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadSize", "laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 id = "format"
@@ -2418,7 +2418,7 @@ tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/grap
 id = "rebing.graphql.support.executionmiddleware.abstractexecutionmiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\AbstractExecutionMiddleware"
 status = "covered"
-tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadSize", "laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # __construct, handle
@@ -2439,7 +2439,7 @@ tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLara
 id = "rebing.graphql.support.executionmiddleware.graphqlexecutionmiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\GraphqlExecutionMiddleware"
 status = "covered"
-tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadSize", "laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # handle
@@ -2501,7 +2501,7 @@ tests = ["callbacks_test.go::TestFieldPolicies"]
 id = "rebing.graphql.support.middleware"
 upstream = "Rebing\\GraphQL\\Support\\Middleware"
 status = "covered"
-tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadSize", "laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # __construct, using, handle

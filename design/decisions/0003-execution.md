@@ -15,5 +15,7 @@ schema construction so the same checks cover implicit and deferred fields.
 Laravel registers these paths through `Router.Handle`. Route middleware attaches
 the current framework request before the HTTP handler reads the body. This leaves
 one multipart decoder in charge of file mapping and keeps JSON integers intact.
-Use route middleware that leaves the body unread. The framework streams standard
-handler responses, so middleware can set headers but cannot inspect the result.
+Use route middleware that leaves the body unread. The last middleware runs the GraphQL
+handler into a buffer and returns a normal Laravel response. Outer middleware
+can inspect it and save session changes while the request context remains live.
+Use `PeekBody` for inspection. Laravel skips automatic input parsing on these routes.

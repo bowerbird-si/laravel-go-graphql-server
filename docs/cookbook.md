@@ -39,12 +39,11 @@ The helper follows fragments and removes duplicates. Aliases never become column
 
 ## Accept files
 
-The registered HTTP handler reads the original body. Keep it unread in route middleware.
 Declare `scalar Upload` in the schema. Send multipart fields named `operations`,
 `map` and `0`. Set the variable to null and map part zero with
 `{"0":["variables.file"]}`. Check the argument using a type assertion to `Upload`
 and reject a missing file. The handler accepts paths such as `variables.files.0` and `variables.input.file`. It reads up
-to ten files within the total body limit. Use a separate route with a smaller body
+to ten files within the total body limit. Set `max_upload_bytes` and `max_upload_files` per schema. Use a smaller body
 limit if your application accepts only small files.
 
 ## Validate a custom scalar
@@ -101,6 +100,14 @@ and `execution_budget` to set the per-request work limit. Set a field's complexi
 callback to account for a requested page size as well as the child selection.
 Use the [security guide](security.md) when enabling GET, cookie authentication or
 persisted operations.
+
+## Route middleware
+
+Use `r.PeekBody(n)` to inspect a bounded prefix in middleware. Leave the body
+available to the GraphQL handler for JSON, form and multipart requests.
+Laravel skips automatic input parsing on these routes. `ParseInput` and `Bind`
+can succeed with empty input. Middleware receives a buffered response and can
+inspect it before saving the session.
 
 ## Read the authenticated request
 
