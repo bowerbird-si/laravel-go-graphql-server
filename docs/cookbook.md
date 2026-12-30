@@ -39,10 +39,11 @@ The helper follows fragments and removes duplicates. Aliases never become column
 
 ## Accept files
 
+The registered HTTP handler reads the original body. Keep it unread in route middleware.
 Declare `scalar Upload` in the schema. Send multipart fields named `operations`,
 `map` and `0`. Set the variable to null and map part zero with
 `{"0":["variables.file"]}`. Check the argument using a type assertion to `Upload`
-and reject a missing file. The handler supports top-level variables and reads up
+and reject a missing file. The handler accepts paths such as `variables.files.0` and `variables.input.file`. It reads up
 to ten files within the total body limit. Use a separate route with a smaller body
 limit if your application accepts only small files.
 
@@ -96,7 +97,7 @@ A mutation finishes each top-level field before starting the next one.
 ## Configure a schema
 
 Use `headers` for constant response headers, `max_batch_size` for the batch ceiling,
-and `execution_budget` to set the per-operation work limit. Set a field's complexity
+and `execution_budget` to set the per-request work limit. Set a field's complexity
 callback to account for a requested page size as well as the child selection.
 Use the [security guide](security.md) when enabling GET, cookie authentication or
 persisted operations.

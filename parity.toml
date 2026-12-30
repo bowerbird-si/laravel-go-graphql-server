@@ -10,7 +10,7 @@ license = "MIT"
 url = "https://github.com/rebing/graphql-laravel"
 
 [fixtures]
-source = "github.com/bowerbird-si/laravel-rust-graphql-server@823530904590f58a354bb22ff345d2ab43272a3f:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-graphql-server@7031399206ce387ada686fcb14a9ed3252c251e0:conformance/fixtures"
 path = "testdata/conformance"
 count = 47
 
@@ -31,7 +31,7 @@ core = true
 id = "schema"
 upstream = "BuildSchema, SchemaPrinter and programmatic type definitions"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 core = true
 
 [[ability]]
@@ -95,7 +95,7 @@ tests = ["testdata/conformance/graphql.json#type"]
 id = "errors"
 upstream = "ExecutionResult messages, locations, paths and extensions"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 id = "batch-load"
@@ -119,7 +119,7 @@ tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLara
 id = "batch"
 upstream = "Batching disabled by default, maximum ten"
 status = "covered"
-tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLaravelTransport"]
+tests = ["callbacks_test.go::TestOperationDefaults", "server_test.go::TestTransport", "transport_reference_test.go::TestLaravelTransport"]
 
 [[ability]]
 id = "persisted"
@@ -168,13 +168,13 @@ tests = ["laravelgraphql/routes_test.go::TestColumns"]
 id = "uploads"
 upstream = "Multipart operations and Upload scalar"
 status = "covered"
-tests = ["upload_test.go::TestUpload"]
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "upload_test.go::TestUpload"]
 
 [[ability]]
 id = "middleware"
 upstream = "Execution, context and resolver middleware"
 status = "covered"
-tests = ["server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 id = "format"
@@ -384,7 +384,7 @@ tests = ["validation/validate_test.go::TestOptionalRules"]
 id = "validate-querycomplexity"
 upstream = "QueryComplexity"
 status = "covered"
-tests = ["validation/validate_test.go::TestOptionalRules"]
+tests = ["callbacks_test.go::TestOperationDefaults", "validation/validate_test.go::TestOptionalRules"]
 
 [[ability]]
 id = "validate-loneschemadefinition"
@@ -552,7 +552,7 @@ tests = ["language/language_test.go::TestSyntaxOptions"]
 id = "ast"
 upstream = "Ordered AST, Visitor replacement, skip, stop, removal, Printer and block strings"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "source"
@@ -636,7 +636,19 @@ reason = "GET always uses read-only operation selection, even if the application
 id = "upload-binding"
 upstream = "UploadType multipart variable mapping"
 status = "diverged"
-reason = "The multipart adapter binds up to ten files to top-level variables."
+reason = "The multipart adapter binds up to ten files to variables, list entries and input fields."
+
+[[ability]]
+id = "auth-user"
+upstream = "Laravel auth-user middleware defaults"
+status = "covered"
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute"]
+
+[[ability]]
+id = "csrf-guard"
+upstream = "Laravel csrf-guard middleware defaults"
+status = "covered"
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute"]
 
 # Generated PHP class inventory
 # Run conformance/parity.py in the fixture owner after updating classes.tsv.
@@ -653,27 +665,27 @@ tests = ["callbacks_test.go::TestNestedLists"]
 id = "graphql.error.clientaware"
 upstream = "GraphQL\\Error\\ClientAware"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 # make, printInputPath, printInvalidValue
 id = "graphql.error.coercionerror"
 upstream = "GraphQL\\Error\\CoercionError"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 id = "graphql.error.debugflag"
 upstream = "GraphQL\\Error\\DebugFlag"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["callbacks_test.go::TestFieldOptions"]
 
 [[ability]]
 # __construct, createLocatedError, isClientSafe, getSource, getPositions, getLocations, getNodes, getPath, getUnaliasedPath, getExtensions, jsonSerialize, __toString
 id = "graphql.error.error"
 upstream = "GraphQL\\Error\\Error"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 # setInternalErrorMessage, printError, createFromException, addDebugEntries, prepareFormatter, toSafeTrace, printVar
@@ -686,34 +698,34 @@ tests = ["callbacks_test.go::TestFieldOptions"]
 id = "graphql.error.invariantviolation"
 upstream = "GraphQL\\Error\\InvariantViolation"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 # getExtensions
 id = "graphql.error.providesextensions"
 upstream = "GraphQL\\Error\\ProvidesExtensions"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 id = "graphql.error.serializationerror"
 upstream = "GraphQL\\Error\\SerializationError"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 # __construct
 id = "graphql.error.syntaxerror"
 upstream = "GraphQL\\Error\\SyntaxError"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["language/language_test.go::TestTokens"]
 
 [[ability]]
 # isClientSafe
 id = "graphql.error.usererror"
 upstream = "GraphQL\\Error\\UserError"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#required"]
+tests = ["executor_reference_test.go::TestExecutorInputs", "testdata/conformance/graphql.json#required"]
 
 [[ability]]
 # setWarningHandler, suppress, enable, warnOnce, warn
@@ -727,7 +739,7 @@ reason = "Applications supply typed callbacks, native enum values, logging and r
 id = "graphql.executor.complexity"
 upstream = "GraphQL\\Executor\\Complexity"
 status = "covered"
-tests = ["callbacks_test.go::TestFieldOptions"]
+tests = ["callbacks_test.go::TestOperationDefaults", "validation/validate_test.go::TestOptionalRules"]
 
 [[ability]]
 # __construct, addError
@@ -852,383 +864,383 @@ tests = ["testdata/conformance/graphql.json#read"]
 id = "graphql.language.ast.argumentnode"
 upstream = "GraphQL\\Language\\AST\\ArgumentNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.booleanvaluenode"
 upstream = "GraphQL\\Language\\AST\\BooleanValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.definitionnode"
 upstream = "GraphQL\\Language\\AST\\DefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct
 id = "graphql.language.ast.directivedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\DirectiveDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct
 id = "graphql.language.ast.directivenode"
 upstream = "GraphQL\\Language\\AST\\DirectiveNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.documentnode"
 upstream = "GraphQL\\Language\\AST\\DocumentNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName, __construct
 id = "graphql.language.ast.enumtypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\EnumTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, getName
 id = "graphql.language.ast.enumtypeextensionnode"
 upstream = "GraphQL\\Language\\AST\\EnumTypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.enumvaluedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\EnumValueDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.enumvaluenode"
 upstream = "GraphQL\\Language\\AST\\EnumValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.executabledefinitionnode"
 upstream = "GraphQL\\Language\\AST\\ExecutableDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.fielddefinitionnode"
 upstream = "GraphQL\\Language\\AST\\FieldDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct
 id = "graphql.language.ast.fieldnode"
 upstream = "GraphQL\\Language\\AST\\FieldNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.floatvaluenode"
 upstream = "GraphQL\\Language\\AST\\FloatValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, getSelectionSet
 id = "graphql.language.ast.fragmentdefinitionnode"
 upstream = "GraphQL\\Language\\AST\\FragmentDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct
 id = "graphql.language.ast.fragmentspreadnode"
 upstream = "GraphQL\\Language\\AST\\FragmentSpreadNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getSelectionSet
 id = "graphql.language.ast.hasselectionset"
 upstream = "GraphQL\\Language\\AST\\HasSelectionSet"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct
 id = "graphql.language.ast.inlinefragmentnode"
 upstream = "GraphQL\\Language\\AST\\InlineFragmentNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName, __construct
 id = "graphql.language.ast.inputobjecttypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\InputObjectTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.inputobjecttypeextensionnode"
 upstream = "GraphQL\\Language\\AST\\InputObjectTypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.inputvaluedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\InputValueDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.intvaluenode"
 upstream = "GraphQL\\Language\\AST\\IntValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.interfacetypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\InterfaceTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.interfacetypeextensionnode"
 upstream = "GraphQL\\Language\\AST\\InterfaceTypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.listtypenode"
 upstream = "GraphQL\\Language\\AST\\ListTypeNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.listvaluenode"
 upstream = "GraphQL\\Language\\AST\\ListValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # create, __construct, toArray
 id = "graphql.language.ast.location"
 upstream = "GraphQL\\Language\\AST\\Location"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.namenode"
 upstream = "GraphQL\\Language\\AST\\NameNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.namedtypenode"
 upstream = "GraphQL\\Language\\AST\\NamedTypeNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, cloneDeep, __toString, jsonSerialize, toArray
 id = "graphql.language.ast.node"
 upstream = "GraphQL\\Language\\AST\\Node"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.nodekind"
 upstream = "GraphQL\\Language\\AST\\NodeKind"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, offsetExists, offsetGet, offsetSet, offsetUnset, getIterator, count, splice, merge, reindex, cloneDeep
 id = "graphql.language.ast.nodelist"
 upstream = "GraphQL\\Language\\AST\\NodeList"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.nonnulltypenode"
 upstream = "GraphQL\\Language\\AST\\NonNullTypeNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.nullvaluenode"
 upstream = "GraphQL\\Language\\AST\\NullValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.objectfieldnode"
 upstream = "GraphQL\\Language\\AST\\ObjectFieldNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.objecttypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\ObjectTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.objecttypeextensionnode"
 upstream = "GraphQL\\Language\\AST\\ObjectTypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.objectvaluenode"
 upstream = "GraphQL\\Language\\AST\\ObjectValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, getSelectionSet
 id = "graphql.language.ast.operationdefinitionnode"
 upstream = "GraphQL\\Language\\AST\\OperationDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.operationtypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\OperationTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.scalartypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\ScalarTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.scalartypeextensionnode"
 upstream = "GraphQL\\Language\\AST\\ScalarTypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.schemadefinitionnode"
 upstream = "GraphQL\\Language\\AST\\SchemaDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.schemaextensionnode"
 upstream = "GraphQL\\Language\\AST\\SchemaExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.selectionnode"
 upstream = "GraphQL\\Language\\AST\\SelectionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.selectionsetnode"
 upstream = "GraphQL\\Language\\AST\\SelectionSetNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.stringvaluenode"
 upstream = "GraphQL\\Language\\AST\\StringValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.typedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\TypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.typeextensionnode"
 upstream = "GraphQL\\Language\\AST\\TypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.typenode"
 upstream = "GraphQL\\Language\\AST\\TypeNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.typesystemdefinitionnode"
 upstream = "GraphQL\\Language\\AST\\TypeSystemDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.typesystemextensionnode"
 upstream = "GraphQL\\Language\\AST\\TypeSystemExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.uniontypedefinitionnode"
 upstream = "GraphQL\\Language\\AST\\UnionTypeDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # getName
 id = "graphql.language.ast.uniontypeextensionnode"
 upstream = "GraphQL\\Language\\AST\\UnionTypeExtensionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.valuenode"
 upstream = "GraphQL\\Language\\AST\\ValueNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct
 id = "graphql.language.ast.variabledefinitionnode"
 upstream = "GraphQL\\Language\\AST\\VariableDefinitionNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.ast.variablenode"
 upstream = "GraphQL\\Language\\AST\\VariableNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # dedentBlockStringLines, getIndentation, string
 id = "graphql.language.blockstring"
 upstream = "GraphQL\\Language\\BlockString"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # has
 id = "graphql.language.directivelocation"
 upstream = "GraphQL\\Language\\DirectiveLocation"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, advance, lookahead
@@ -1242,7 +1254,7 @@ tests = ["language/language_test.go::TestTokens"]
 id = "graphql.language.locationcheckpoint"
 upstream = "GraphQL\\Language\\LocationCheckpoint"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # parse, parseValue, parseType, __callStatic, __construct
@@ -1256,7 +1268,7 @@ tests = ["language/language_test.go::TestSyntaxOptions"]
 id = "graphql.language.printer"
 upstream = "GraphQL\\Language\\Printer"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 # __construct, getLocation, getLine
@@ -1290,25 +1302,25 @@ tests = ["callbacks_test.go::TestSyntaxHelpers"]
 id = "graphql.language.visitoroperation"
 upstream = "GraphQL\\Language\\VisitorOperation"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.visitorremovenode"
 upstream = "GraphQL\\Language\\VisitorRemoveNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.visitorskipnode"
 upstream = "GraphQL\\Language\\VisitorSkipNode"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.language.visitorstop"
 upstream = "GraphQL\\Language\\VisitorStop"
 status = "covered"
-tests = ["language/language_test.go::TestVisitAndPrint"]
+tests = ["language/language_test.go::TestDocumentNodes", "language/language_test.go::TestVisitAndPrint"]
 
 [[ability]]
 id = "graphql.server.exception.batchedqueriesarenotsupported"
@@ -1406,7 +1418,7 @@ tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLara
 id = "graphql.server.operationparams"
 upstream = "GraphQL\\Server\\OperationParams"
 status = "covered"
-tests = ["callbacks_test.go::TestInputValues"]
+tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLaravelTransport"]
 
 [[ability]]
 # isClientSafe
@@ -1441,48 +1453,48 @@ tests = ["callbacks_test.go::TestFieldPolicies"]
 id = "graphql.type.definition.argument"
 upstream = "GraphQL\\Type\\Definition\\Argument"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # serialize, parseValue, parseLiteral
 id = "graphql.type.definition.booleantype"
 upstream = "GraphQL\\Type\\Definition\\BooleanType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/scalar_test.go::TestCoercionStages"]
 
 [[ability]]
 id = "graphql.type.definition.compositetype"
 upstream = "GraphQL\\Type\\Definition\\CompositeType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, serialize, parseValue, parseLiteral, assertValid
 id = "graphql.type.definition.customscalartype"
 upstream = "GraphQL\\Type\\Definition\\CustomScalarType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # __construct
 id = "graphql.type.definition.deprecated"
 upstream = "GraphQL\\Type\\Definition\\Deprecated"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct
 id = "graphql.type.definition.description"
 upstream = "GraphQL\\Type\\Definition\\Description"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, builtInDirectives, getInternalDirectives, includeDirective, skipDirective, deprecatedDirective, oneOfDirective, specifiedByDirective, isBuiltInDirective, isSpecifiedDirective, resetCachedInstances
 id = "graphql.type.definition.directive"
 upstream = "GraphQL\\Type\\Definition\\Directive"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["testdata/conformance/graphql.json#fragment", "executor_reference_test.go::TestExecutorInputs"]
 
 [[ability]]
 # __construct, getValue, getValues, serialize, parseValue, parseLiteral, assertValid, astNode, extensionASTNodes
@@ -1496,14 +1508,14 @@ tests = ["callbacks_test.go::TestSyntaxHelpers"]
 id = "graphql.type.definition.enumvaluedefinition"
 upstream = "GraphQL\\Type\\Definition\\EnumValueDefinition"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["callbacks_test.go::TestSyntaxHelpers"]
 
 [[ability]]
 # __construct, defineFieldMap, getArg, getName, getType, isVisible, isDeprecated, assertValid
 id = "graphql.type.definition.fielddefinition"
 upstream = "GraphQL\\Type\\Definition\\FieldDefinition"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # serialize, parseValue, parseLiteral
@@ -1517,42 +1529,42 @@ reason = "The JSON transport requires finite floats. A literal outside that rang
 id = "graphql.type.definition.hasfieldstype"
 upstream = "GraphQL\\Type\\Definition\\HasFieldsType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # getField, findField, hasField, getFields, getVisibleFields, getFieldNames
 id = "graphql.type.definition.hasfieldstypeimplementation"
 upstream = "GraphQL\\Type\\Definition\\HasFieldsTypeImplementation"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # serialize, parseValue, parseLiteral
 id = "graphql.type.definition.idtype"
 upstream = "GraphQL\\Type\\Definition\\IDType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/scalar_test.go::TestCoercionStages"]
 
 [[ability]]
 # implementsInterface, getInterfaces
 id = "graphql.type.definition.implementingtype"
 upstream = "GraphQL\\Type\\Definition\\ImplementingType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # implementsInterface, getInterfaces
 id = "graphql.type.definition.implementingtypeimplementation"
 upstream = "GraphQL\\Type\\Definition\\ImplementingTypeImplementation"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, getType, defaultValueExists, isRequired, isDeprecated, assertValid
 id = "graphql.type.definition.inputobjectfield"
 upstream = "GraphQL\\Type\\Definition\\InputObjectField"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["callbacks_test.go::TestSyntaxHelpers"]
 
 [[ability]]
 # __construct, getField, findField, hasField, isOneOf, getFields, parseValue, assertValid, astNode, extensionASTNodes
@@ -1565,14 +1577,14 @@ reason = "An empty input object stays an object when passed to a native resolver
 id = "graphql.type.definition.inputtype"
 upstream = "GraphQL\\Type\\Definition\\InputType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # serialize, parseValue, parseLiteral
 id = "graphql.type.definition.inttype"
 upstream = "GraphQL\\Type\\Definition\\IntType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/scalar_test.go::TestCoercionStages"]
 
 [[ability]]
 # __construct, assertInterfaceType, resolveValue, resolveType, assertValid, astNode, extensionASTNodes
@@ -1586,61 +1598,61 @@ tests = ["callbacks_test.go::TestFieldPolicies"]
 id = "graphql.type.definition.leaftype"
 upstream = "GraphQL\\Type\\Definition\\LeafType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, toString, getWrappedType, getInnermostType
 id = "graphql.type.definition.listoftype"
 upstream = "GraphQL\\Type\\Definition\\ListOfType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, countVisit, countSelection
 id = "graphql.type.definition.lookaheadcounter"
 upstream = "GraphQL\\Type\\Definition\\LookAheadCounter"
 status = "covered"
-tests = ["callbacks_test.go::TestFieldPolicies"]
+tests = ["callbacks_test.go::TestLookAheadCounter"]
 
 [[ability]]
 # assertValid, isBuiltInType, name, description, astNode, extensionASTNodes
 id = "graphql.type.definition.namedtype"
 upstream = "GraphQL\\Type\\Definition\\NamedType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # toString, isBuiltInType, name, description
 id = "graphql.type.definition.namedtypeimplementation"
 upstream = "GraphQL\\Type\\Definition\\NamedTypeImplementation"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, toString, getWrappedType, getInnermostType
 id = "graphql.type.definition.nonnull"
 upstream = "GraphQL\\Type\\Definition\\NonNull"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 id = "graphql.type.definition.nullabletype"
 upstream = "GraphQL\\Type\\Definition\\NullableType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, assertObjectType, isTypeOf, assertValid, astNode, extensionASTNodes
 id = "graphql.type.definition.objecttype"
 upstream = "GraphQL\\Type\\Definition\\ObjectType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 id = "graphql.type.definition.outputtype"
 upstream = "GraphQL\\Type\\Definition\\OutputType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, serialize, parseValue
@@ -1654,7 +1666,7 @@ reason = "Applications supply typed callbacks, native enum values, logging and r
 id = "graphql.type.definition.queryplan"
 upstream = "GraphQL\\Type\\Definition\\QueryPlan"
 status = "diverged"
-reason = "Lookahead indexes selected paths. PHP implementor grouping and cost counters are unavailable."
+reason = "Lookahead indexes selected paths. Visit counts use expanded selections. PHP implementor grouping is unavailable."
 
 [[ability]]
 # __construct, getFieldSelection, getFieldSelectionWithAliases, lookAhead
@@ -1668,48 +1680,48 @@ reason = "Resolvers receive the native selection tree and typed context. PHP ref
 id = "graphql.type.definition.scalartype"
 upstream = "GraphQL\\Type\\Definition\\ScalarType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # serialize, parseValue, parseLiteral
 id = "graphql.type.definition.stringtype"
 upstream = "GraphQL\\Type\\Definition\\StringType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/scalar_test.go::TestCoercionStages"]
 
 [[ability]]
 # int, float, string, boolean, id, listOf, nonNull, builtInTypes, builtInScalars, getStandardTypes, overrideStandardTypes, isBuiltInScalar, isBuiltInScalarName, isInputType, getNamedType, isOutputType, isLeafType, isCompositeType, isAbstractType, getNullableType, toString, __toString, jsonSerialize
 id = "graphql.type.definition.type"
 upstream = "GraphQL\\Type\\Definition\\Type"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, isPossibleType, getTypes, resolveValue, resolveType, assertValid, astNode, extensionASTNodes
 id = "graphql.type.definition.uniontype"
 upstream = "GraphQL\\Type\\Definition\\UnionType"
 status = "covered"
-tests = ["callbacks_test.go::TestFieldPolicies"]
+tests = ["server_test.go::TestResolution"]
 
 [[ability]]
 id = "graphql.type.definition.unmodifiedtype"
 upstream = "GraphQL\\Type\\Definition\\UnmodifiedType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, getName, resolve
 id = "graphql.type.definition.unresolvedfielddefinition"
 upstream = "GraphQL\\Type\\Definition\\UnresolvedFieldDefinition"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # getWrappedType, getInnermostType
 id = "graphql.type.definition.wrappingtype"
 upstream = "GraphQL\\Type\\Definition\\WrappingType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # getIntrospectionQuery, fromSchema, isIntrospectionType, getTypes, _schema, _type, _typeKind, _field, _inputValue, _enumValue, _directive, _directiveLocation, schemaMetaFieldDef, typeMetaFieldDef, typeNameMetaFieldDef, resetCachedInstances
@@ -1723,7 +1735,7 @@ tests = ["testdata/conformance/graphql.json#type"]
 id = "graphql.type.schema"
 upstream = "GraphQL\\Type\\Schema"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # create, getDescription, setDescription, getQuery, setQuery, getMutation, setMutation, getSubscription, setSubscription, getTypes, setTypes, getScalarOverrides, setScalarOverrides, getDirectives, setDirectives, getSchemaDirectives, setSchemaDirectives, getTypeLoader, setTypeLoader, getAssumeValid, setAssumeValid, getAstNode, setAstNode, getExtensionASTNodes, setExtensionASTNodes
@@ -1743,7 +1755,7 @@ tests = ["types/schema_test.go::TestContracts"]
 id = "graphql.type.typekind"
 upstream = "GraphQL\\Type\\TypeKind"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, validate
@@ -1764,7 +1776,7 @@ reason = "Typed literal and array conversion use native nodes. PHP source object
 id = "graphql.utils.astdefinitionbuilder"
 upstream = "GraphQL\\Utils\\ASTDefinitionBuilder"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # findBreakingChanges, findRemovedTypes, findTypesThatChangedKind, findFieldsThatChangedTypeOnObjectOrInterfaceTypes, findFieldsThatChangedTypeOnInputObjectTypes, findTypesRemovedFromUnions, findValuesRemovedFromEnums, findArgChanges, findInterfacesRemovedFromObjectTypes, findRemovedDirectives, findRemovedDirectiveArgs, findRemovedArgsForDirectives, findAddedNonNullDirectiveArgs, findAddedArgsForDirective, findRemovedDirectiveLocations, findRemovedLocationsForDirective, findDangerousChanges, findValuesAddedToEnums, findInterfacesAddedToObjectTypes, findTypesAddedToUnions
@@ -1785,14 +1797,14 @@ tests = ["types/schema_test.go::TestSchemaRoundTrip"]
 id = "graphql.utils.buildschema"
 upstream = "GraphQL\\Utils\\BuildSchema"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # __construct, objects, interfaces
 id = "graphql.utils.interfaceimplementations"
 upstream = "GraphQL\\Utils\\InterfaceImplementations"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["server_test.go::TestResolution"]
 
 [[ability]]
 # __construct
@@ -1820,7 +1832,7 @@ reason = "Applications supply typed callbacks, native enum values, logging and r
 id = "graphql.utils.pairset"
 upstream = "GraphQL\\Utils\\PairSet"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["testdata/conformance/graphql.json#validate-overlappingfieldscanbemerged"]
 
 [[ability]]
 # unwrap, unpad
@@ -1862,7 +1874,7 @@ reason = "The visitor exposes the current typed scope. PHP stack getters and enu
 id = "graphql.utils.utils"
 upstream = "GraphQL\\Utils\\Utils"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # coerceInputValue
@@ -1890,7 +1902,7 @@ tests = ["validation/validate_test.go::TestDocumentRules"]
 id = "graphql.validator.rules.customvalidationrule"
 upstream = "GraphQL\\Validator\\Rules\\CustomValidationRule"
 status = "covered"
-tests = ["validation/validate_test.go::TestDocumentRules"]
+tests = ["validation/validate_test.go::TestRuleSelection"]
 
 [[ability]]
 # __construct, setEnabled, getVisitor, introspectionDisabledMessage
@@ -2044,7 +2056,7 @@ tests = ["sdl_test.go::TestRejectprovidedrequiredargumentsondirectives"]
 id = "graphql.validator.rules.querycomplexity"
 upstream = "GraphQL\\Validator\\Rules\\QueryComplexity"
 status = "covered"
-tests = ["callbacks_test.go::TestFieldOptions"]
+tests = ["callbacks_test.go::TestOperationDefaults", "validation/validate_test.go::TestOptionalRules"]
 
 [[ability]]
 # __construct, getVisitor, getMaxQueryDepth, setMaxQueryDepth, maxQueryDepthErrorMessage
@@ -2057,7 +2069,7 @@ tests = ["validation/validate_test.go::TestOptionalRules"]
 id = "graphql.validator.rules.querysecurityrule"
 upstream = "GraphQL\\Validator\\Rules\\QuerySecurityRule"
 status = "covered"
-tests = ["validation/validate_test.go::TestDocumentRules"]
+tests = ["server_test.go::TestPolicy"]
 
 [[ability]]
 # getVisitor, noSubselectionAllowedMessage, requiredSubselectionMessage
@@ -2190,7 +2202,7 @@ tests = ["testdata/conformance/graphql.json#validate-variablesinallowedposition"
 id = "graphql.validator.sdlvalidationcontext"
 upstream = "GraphQL\\Validator\\SDLValidationContext"
 status = "covered"
-tests = ["validation/validate_test.go::TestDocumentRules"]
+tests = ["types/schema_test.go::TestSchemaRules"]
 
 [[ability]]
 id = "graphql.validator.validationaborted"
@@ -2399,35 +2411,35 @@ tests = ["laravelgraphql/routes_test.go::TestGuard", "laravelgraphql/provider_te
 id = "rebing.graphql.support.enumtype"
 upstream = "Rebing\\GraphQL\\Support\\EnumType"
 status = "covered"
-tests = ["testdata/conformance/graphql.json#read"]
+tests = ["types/schema_test.go::TestSchemaRoundTrip", "testdata/conformance/graphql.json#read"]
 
 [[ability]]
 # handle, resolve
 id = "rebing.graphql.support.executionmiddleware.abstractexecutionmiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\AbstractExecutionMiddleware"
 status = "covered"
-tests = ["server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # __construct, handle
 id = "rebing.graphql.support.executionmiddleware.addauthusercontextvaluemiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\AddAuthUserContextValueMiddleware"
 status = "covered"
-tests = ["laravelgraphql/provider_test.go::TestRequestContext"]
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute"]
 
 [[ability]]
 # __construct, handle
 id = "rebing.graphql.support.executionmiddleware.automaticpersistedqueriesmiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\AutomaticPersistedQueriesMiddleware"
 status = "covered"
-tests = ["callbacks_test.go::TestServerOptions"]
+tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLaravelTransport"]
 
 [[ability]]
 # __construct, handle
 id = "rebing.graphql.support.executionmiddleware.graphqlexecutionmiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\GraphqlExecutionMiddleware"
 status = "covered"
-tests = ["server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # handle
@@ -2455,7 +2467,7 @@ tests = ["callbacks_test.go::TestServerOptions"]
 id = "rebing.graphql.support.executionmiddleware.validateoperationparamsmiddleware"
 upstream = "Rebing\\GraphQL\\Support\\ExecutionMiddleware\\ValidateOperationParamsMiddleware"
 status = "covered"
-tests = ["server_test.go::TestScalarAndMiddleware"]
+tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLaravelTransport"]
 
 [[ability]]
 id = "rebing.graphql.support.facades.graphql"
@@ -2489,7 +2501,7 @@ tests = ["callbacks_test.go::TestFieldPolicies"]
 id = "rebing.graphql.support.middleware"
 upstream = "Rebing\\GraphQL\\Support\\Middleware"
 status = "covered"
-tests = ["server_test.go::TestScalarAndMiddleware"]
+tests = ["laravelgraphql/upload_test.go::TestUploadRoute", "server_test.go::TestScalarAndMiddleware"]
 
 [[ability]]
 # __construct, using, handle
@@ -2502,14 +2514,14 @@ reason = "The guard implements the default decision tree. Supply framework middl
 id = "rebing.graphql.support.mutation"
 upstream = "Rebing\\GraphQL\\Support\\Mutation"
 status = "covered"
-tests = ["laravelgraphql/provider_test.go::TestProvider"]
+tests = ["testdata/conformance/graphql.json#write", "deferred_test.go::TestSiblingSchedule"]
 
 [[ability]]
 # __construct, getOriginalInput, isReadOnly, getParsedQuery, setParsedQuery
 id = "rebing.graphql.support.operationparams"
 upstream = "Rebing\\GraphQL\\Support\\OperationParams"
 status = "covered"
-tests = ["callbacks_test.go::TestInputValues"]
+tests = ["server_test.go::TestTransport", "transport_reference_test.go::TestLaravelTransport"]
 
 [[ability]]
 # __construct
@@ -2613,11 +2625,11 @@ tests = ["laravelgraphql/provider_test.go::TestProvider"]
 id = "rebing.graphql.support.uniontype"
 upstream = "Rebing\\GraphQL\\Support\\UnionType"
 status = "covered"
-tests = ["callbacks_test.go::TestFieldPolicies"]
+tests = ["server_test.go::TestResolution"]
 
 [[ability]]
 # __construct, serialize, parseValue, parseLiteral, toType
 id = "rebing.graphql.support.uploadtype"
 upstream = "Rebing\\GraphQL\\Support\\UploadType"
 status = "diverged"
-reason = "The multipart adapter binds up to ten files to top-level variables."
+reason = "The multipart adapter binds up to ten files to variables, list entries and input fields."

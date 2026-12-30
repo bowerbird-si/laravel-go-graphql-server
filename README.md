@@ -46,7 +46,7 @@ Follows [rebing/graphql-laravel](https://github.com/rebing/graphql-laravel) 10.3
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 396 | 367 | 29 | 0 | 47 | 2026-12-30 |
+| core | 398 | 369 | 29 | 0 | 47 | 2026-12-30 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -56,7 +56,10 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 The ports use a request-local promise queue and typed application callbacks.
 PHP container injection, runtime reflection, global warning handlers and PHP event
 loops have no direct equivalent. Configure routes, validation and tracing in the
-application. GET always runs read-only. Go accepts up to ten multipart files in top-level variables.
+application. GET always runs read-only. Go accepts up to ten multipart files in variables, list entries and input fields.
+Batches share the execution, introspection and complexity limits. Complexity callbacks
+receive coerced arguments with defaults. Register resolvers on concrete objects
+and policies on objects or interfaces. Lookahead counts expanded field and fragment visits.
 Subscription operations execute once. Neither PHP package supplies a streaming transport.
 Type loading and visibility run at schema construction. Typed visitors expose the
 current scope. PHP stack getters, implementor-grouped lookahead output and exact AST source
@@ -85,7 +88,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/m
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-48 tests · 47 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+55 tests · 47 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

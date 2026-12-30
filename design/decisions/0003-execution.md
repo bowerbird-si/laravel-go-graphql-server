@@ -11,3 +11,9 @@ One queue serves all list rows and object branches in an operation. Ready fields
 run before the next deferred wave. Response keys keep document order. Top-level
 mutations run serially. Policies are bound separately from resolver functions at
 schema construction so the same checks cover implicit and deferred fields.
+
+Laravel registers these paths through `Router.Handle`. Route middleware attaches
+the current framework request before the HTTP handler reads the body. This leaves
+one multipart decoder in charge of file mapping and keeps JSON integers intact.
+Use route middleware that leaves the body unread. The framework streams standard
+handler responses, so middleware can set headers but cannot inspect the result.
