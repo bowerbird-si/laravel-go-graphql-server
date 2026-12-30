@@ -76,6 +76,9 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/m
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-graphql-server`](https://github.com/bowerbird-si/laravel-rust-graphql-server): the Rust version of this package.
 <!-- /kit:related -->
 
 ## Contributing
