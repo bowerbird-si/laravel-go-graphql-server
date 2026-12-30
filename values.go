@@ -95,6 +95,9 @@ func (e *execution) literal(t, v *node, depth int) any {
 	}
 	if sc := e.s.schema.Scalars[name(t)]; sc.ParseLiteral != nil {
 		a, err := sc.ParseLiteral(v)
+		if i, ok := a.(int); ok && name(t) == "Int" {
+			a = int64(i)
+		}
 		if err != nil {
 			panic(err)
 		}
@@ -285,6 +288,9 @@ func (e *execution) input(t *node, v any, path string, depth int, report func(an
 	}
 	if sc := e.s.schema.Scalars[k]; sc.ParseValue != nil {
 		value, err := sc.ParseValue(normalize(k, v))
+		if i, ok := value.(int); ok && k == "Int" {
+			value = int64(i)
+		}
 		if err != nil {
 			report(v, path, err.Error())
 		}

@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -189,7 +190,9 @@ func (s Server) Handle(r *http.Request) any {
 			return bad
 		}
 		out := make([]any, len(requests))
+		b := &batchBudget{s.Schema.opt.ExecutionBudget, 1000000, s.Schema.opt.Complexity}
 		for i, req := range requests {
+			req.batch = b
 			if !s.Batch {
 				out[i] = failure("Batched queries are not supported by this server")
 				if s.Rebing {
@@ -237,7 +240,7 @@ func decode(data []byte, dst any) bool {
 	return d.Decode(dst) == nil && d.Decode(new(any)) == io.EOF
 }
 
-// Upload is a multipart file in a top-level Upload variable. Treat Name as untrusted.
+// Upload is a multipart file in an Upload variable or nested input. Treat Name as untrusted.
 type Upload struct {
 	Name string
 	Data []byte `json:"-"`
@@ -245,38 +248,44 @@ type Upload struct {
 
 func (s Server) upload(r *http.Request) any {
 	bad := failure("Invalid upload.")
-	r.Body = http.MaxBytesReader(nil, r.Body, 2<<20)
-	reader, err := r.MultipartReader()
-	if err != nil {
+	const maxUpload = 2 << 20
+	if r.ContentLength > maxUpload {
 		return bad
 	}
+	if r.MultipartForm == nil {
+		r.Body = http.MaxBytesReader(nil, r.Body, maxUpload)
+		if err := r.ParseMultipartForm(maxUpload); err != nil {
+			return bad
+		}
+		defer r.MultipartForm.RemoveAll()
+	}
+	form := r.MultipartForm
+	if len(form.Value) != 2 || len(form.Value["operations"]) != 1 || len(form.Value["map"]) != 1 || len(form.File) > 10 {
+		return bad
+	}
+	ops, rawMap := form.Value["operations"][0], form.Value["map"][0]
 	var req Request
 	var mapping map[string][]string
+	if len(ops) > maxBody || len(rawMap) > 4096 || !decode([]byte(ops), &req) || !decode([]byte(rawMap), &mapping) {
+		return bad
+	}
 	files := map[string]*Upload{}
-	for i := 0; i < 14; i++ {
-		part, err := reader.NextPart()
-		if err == io.EOF {
-			break
+	left := int64(maxUpload - len(ops) - len(rawMap))
+	for key, headers := range form.File {
+		if len(headers) != 1 || headers[0].Size > left {
+			return bad
 		}
+		file, err := headers[0].Open()
 		if err != nil {
 			return bad
 		}
-		data, err := io.ReadAll(part)
-		if err != nil {
+		data, err := io.ReadAll(io.LimitReader(file, left+1))
+		file.Close()
+		left -= int64(len(data))
+		if err != nil || left < 0 {
 			return bad
 		}
-		switch part.FormName() {
-		case "operations":
-			if len(data) > maxBody || !decode(data, &req) {
-				return bad
-			}
-		case "map":
-			if len(data) > 4096 || !decode(data, &mapping) {
-				return bad
-			}
-		default:
-			files[part.FormName()] = &Upload{part.FileName(), data}
-		}
+		files[key] = &Upload{headers[0].Filename, data}
 	}
 	if len(mapping) == 0 || len(mapping) > 10 || len(files) != len(mapping) {
 		return bad
@@ -286,12 +295,10 @@ func (s Server) upload(r *http.Request) any {
 			return bad
 		}
 		for _, path := range paths {
-			name, ok := strings.CutPrefix(path, "variables.")
-			v, exists := req.Variables[name]
-			if !ok || !exists || v != nil || strings.Contains(name, ".") {
+			keyPath, ok := strings.CutPrefix(path, "variables.")
+			if !ok || !bindUpload(req.Variables, keyPath, *files[key]) {
 				return bad
 			}
-			req.Variables[name] = *files[key]
 		}
 	}
 	return s.run(r, req)
@@ -320,4 +327,45 @@ func CheckCSRF(r *http.Request) string {
 		return "Request lacks indicators that it was not forged (no Sec-Fetch-Site, no custom header, simple Content-Type)"
 	}
 	return ""
+}
+
+func bindUpload(root Object, path string, file Upload) bool {
+	var current any = root
+	for {
+		key, tail, more := strings.Cut(path, ".")
+		if key == "" {
+			return false
+		}
+		switch v := current.(type) {
+		case Object:
+			next, exists := v[key]
+			if !exists {
+				return false
+			}
+			if !more {
+				if next != nil {
+					return false
+				}
+				v[key] = file
+				return true
+			}
+			current = next
+		case []any:
+			i, err := strconv.Atoi(key)
+			if err != nil || i < 0 || i >= len(v) || strconv.Itoa(i) != key {
+				return false
+			}
+			if !more {
+				if v[i] != nil {
+					return false
+				}
+				v[i] = file
+				return true
+			}
+			current = v[i]
+		default:
+			return false
+		}
+		path = tail
+	}
 }

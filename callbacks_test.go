@@ -184,3 +184,67 @@ func TestSharedArguments(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestLookAheadCounter(t *testing.T) {
+	s, err := New("type Query{row:Row} type Row{x:Int}", Options{Resolvers: map[string]Resolver{"Query.row": func(_ context.Context, f Field) (any, error) {
+		if f.LookAhead().Visits != 3 || len(f.Plan.Children) != 1 {
+			t.Error(f.Plan)
+		}
+		return Object{"x": 1}, nil
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Execute(t.Context(), Request{Query: "{row{x ...F}} fragment F on Row{x}"}); got["data"] == nil {
+		t.Fatal(got)
+	}
+}
+func TestOperationDefaults(t *testing.T) {
+	size := func(a Object) int { return int(a["n"].(int64) + a["p"].(Object)["first"].(int64)) }
+	s, err := New("input P{first:Int=3} type Query{x(n:Int=4,p:P={}):Int}", Options{Complexity: 10, FieldComplexity: map[string]func(int, Object) int{"Query.x": func(_ int, a Object) int { return size(a) }}, Resolvers: map[string]Resolver{"Query.x": func(_ context.Context, f Field) (any, error) { return size(f.Arguments), nil }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"query($n:Int=9){x(n:$n)}", "query($p:P={first:8}){x(p:$p)}", "query($n:Int=8){x(p:{first:$n})}"} {
+		if got := s.Execute(t.Context(), Request{Query: q}); !strings.Contains(fmt.Sprint(got), "got 12.") {
+			t.Fatal(got)
+		}
+	}
+	req := httptest.NewRequest("POST", "/", strings.NewReader(`[{"query":"{x}"},{"query":"query($p:P){x(p:$p)}","variables":{"p":{"first":3}}}]`))
+	req.Header.Set("Content-Type", "application/json")
+	out := (Server{Schema: s, Batch: true}).Handle(req)
+	b, _ := json.Marshal(out)
+	if !strings.Contains(string(b), "should be 3 but got 7.") {
+		t.Fatal(string(b))
+	}
+}
+func TestObjectResolver(t *testing.T) {
+	if _, err := New("interface Node{x:Int} type Query implements Node{x:Int}", Options{Resolvers: map[string]Resolver{"Node.x": func(context.Context, Field) (any, error) { return 1, nil }}}); err == nil {
+		t.Fatal("expected object field")
+	}
+	var logged error
+	s, err := New("type Query{x:Int}", Options{Report: func(_ context.Context, _ []any, err error) { logged = err }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s.Execute(ctx, Request{Query: "{x}"})
+	if logged == nil || logged.Error() != context.Canceled.Error() {
+		t.Fatal(logged)
+	}
+}
+
+func TestBatchWork(t *testing.T) {
+	schema, err := New("type Query{x:Int}", Options{ExecutionBudget: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := Server{Schema: schema, Batch: true, Root: Object{"x": 1}}
+	req := httptest.NewRequest("POST", "/", strings.NewReader(`[{"query":"{x}"},{"query":"{x}"},{"query":"{x}"},{"query":"{x}"},{"query":"{x}"}]`))
+	req.Header.Set("Content-Type", "application/json")
+	b, _ := json.Marshal(server.Handle(req))
+	if !strings.HasPrefix(string(b), `[{"data":{"x":1}}`) || !strings.Contains(string(b), "execution_budget") {
+		t.Fatal(string(b))
+	}
+}

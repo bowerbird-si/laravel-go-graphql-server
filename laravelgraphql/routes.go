@@ -7,7 +7,6 @@ import (
 	"github.com/bowerbird-si/laravel-go-graphql-server/types"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
-	"go.laravel.com/web"
 )
 
 // Routes registers POST /graphql for default and /graphql/name for other schemas.
@@ -19,7 +18,7 @@ func Routes(router *routing.Router, schemas map[string]graphqlserver.Server) {
 		if name != "" && name != "default" {
 			path += "/" + name
 		}
-		router.Post(path, func(r *web.Request) *web.Response { return response(server.Handle(withRequest(r))) })
+		registerHTTP(router, "POST", path, server, nil)
 	}
 }
 

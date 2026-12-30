@@ -25,7 +25,9 @@ var members = types.Members
 type Object = map[string]any
 
 // Request holds StandardServer parameters. Supply Query for a single operation.
+type batchBudget struct{ work, meta, complexity int }
 type Request struct {
+	batch          *batchBudget
 	http, readOnly bool
 	Query          string
 	QueryID        string
@@ -171,6 +173,10 @@ func FromSchema(source *types.Schema, opt Options) (*Schema, error) {
 	for key, fn := range opt.Resolvers {
 		if err := check(key); err != nil {
 			return nil, err
+		}
+		typ, _, _ := strings.Cut(key, ".")
+		if schema.Lookup(typ).Value != "type" {
+			return nil, fmt.Errorf("resolver requires an object field: %s", key)
 		}
 		if fn == nil {
 			return nil, fmt.Errorf("missing resolver for %s", key)
@@ -332,6 +338,9 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 			switch v := cause.(type) {
 			case argumentError:
 				result = Object{"errors": []Object{{"message": v.message, "locations": location(v.at)}}}
+			case error:
+				s.opt.Report(ctx, nil, v)
+				result = failure(internal)
 			default:
 				if cause == budgetError {
 					result = failure(budgetError)
@@ -414,30 +423,7 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 			return failure("The following variables were provided but not consumed: " + strings.Join(keys, ", "))
 		}
 	}
-	flags := map[string]bool{}
-	for k, v := range r.Variables {
-		if b, ok := v.(bool); ok {
-			flags[k] = b
-		}
-	}
-	errs := validation.Validate(s.schema, doc, validation.Options{FieldCost: func(parent string, f *node, child int) int {
-		fn := s.opt.FieldComplexity[parent+"."+name(f)]
-		if fn == nil {
-			return child + 1
-		}
-		args := Object{}
-		def := find(s.schema.Lookup(parent), "fields", name(f))
-		for _, a := range members(def, "arguments") {
-			v := find(f, "arguments", name(a)).Child("value")
-			if v == nil {
-				v = a.Child("defaultValue")
-			}
-			if v != nil {
-				args[name(a)] = normalize(name(a.Child("type")), raw(v, r.Variables))
-			}
-		}
-		return fn(child, args)
-	}, Variables: flags, Complexity: s.opt.Complexity, DisableIntrospection: s.opt.DisableIntrospection, Custom: s.opt.Rules})
+	errs := validation.Validate(s.schema, doc, validation.Options{DisableIntrospection: s.opt.DisableIntrospection, Custom: s.opt.Rules})
 	if len(errs) > 0 {
 		items := []Object{}
 		for _, err := range errs {
@@ -463,9 +449,35 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 		return Object{"errors": []Object{{"message": "Schema is not configured for " + op.Value + "s.", "locations": location(op)}}}
 	}
 	ex := execution{ctx: ctx, s: s, vars: Object{}, remaining: s.opt.ExecutionBudget, metaRemaining: 1000000, frags: frags, order: order, mutation: op.Value == "mutation"}
+	limitCost := s.opt.Complexity
+	if b := r.batch; b != nil {
+		ex.remaining, ex.metaRemaining, limitCost = b.work, b.meta, b.complexity
+		defer func() { b.work, b.meta = ex.remaining, ex.metaRemaining }()
+	}
 	ex.variables(op, r.Variables)
 	if len(ex.errors) > 0 {
 		return Object{"errors": ex.errors}
+	}
+	flags := map[string]bool{}
+	for k, v := range ex.vars {
+		if b, ok := v.(bool); ok {
+			flags[k] = b
+		}
+	}
+	cost := validation.OperationCost(s.schema, op, frags, validation.Options{Variables: flags, FieldCost: func(parent string, f *node, child int) int {
+		fn := s.opt.FieldComplexity[parent+"."+name(f)]
+		if fn == nil {
+			return child + 1
+		}
+		args := ex.args(find(s.schema.Lookup(parent), "fields", name(f)), f, "arguments", 0)
+		ex.account(args, 0)
+		return fn(child, args)
+	}})
+	if cost > limitCost {
+		return failure(fmt.Sprintf("Max query complexity should be %d but got %d.", limitCost, cost))
+	}
+	if r.batch != nil {
+		r.batch.complexity -= cost
 	}
 	var failed bool
 	data := ex.object(root, r.Root, op.Child("selectionSet").Children, nil, func() { failed = true })

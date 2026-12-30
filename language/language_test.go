@@ -94,3 +94,41 @@ func FuzzParser(f *testing.F) {
 		}
 	})
 }
+
+func TestDocumentNodes(t *testing.T) {
+	source := `schema { query: Query }
+extend schema { mutation: Write }
+directive @tag(v: Int) repeatable on FIELD | SCALAR
+scalar Date
+extend scalar Date @tag
+enum E { ONE }
+extend enum E { TWO }
+input Input { e: E }
+extend input Input { n: Int }
+interface Named { name: String }
+extend interface Named { title: String }
+"""A book"""
+type Book implements Named { name: String }
+extend type Book { title: String }
+type Write { set: Int }
+union Result = Book
+extend union Result = Write
+type Query { find(x: [Input!]!): Result }
+query Find($e:E=ONE){ find(x:[{e:$e,n:1}]) @tag(v:2) { ...B ... on Book { title } } }
+fragment B on Book { name(a:[true, null, 2.5, "ok", TWO]) }
+`
+	d, err := Parse(source, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed := Print(d)
+	copy, err := Parse(printed, Options{})
+	if err != nil || Print(copy) != printed {
+		t.Fatal(err, printed)
+	}
+	for _, token := range []string{"extend schema", "extend scalar", "extend union", "extend enum", "extend input", "extend type", "extend interface", "2.5", "null", "...B", "@tag"} {
+		if !strings.Contains(printed, token) {
+			t.Fatal(printed)
+		}
+	}
+}

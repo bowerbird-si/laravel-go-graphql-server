@@ -17,6 +17,7 @@ func main() {
 	for d.More() {
 		var c struct {
 			Schema, Query, Intro, Row string
+			Limit                     int
 			Variables, Root           g.Object
 		}
 		if err := d.Decode(&c); err != nil {
@@ -36,6 +37,10 @@ func main() {
 				},
 				c.Row + ".echo": func(_ context.Context, f g.Field) (any, error) { return f.Arguments["n"], nil },
 			}}
+		}
+		if c.Limit > 0 {
+			size := func(a g.Object) int { return int(a["first"].(int64) + a["p"].(g.Object)["first"].(int64)) }
+			opt = g.Options{Complexity: c.Limit, FieldComplexity: map[string]func(int, g.Object) int{"Query.list": func(child int, a g.Object) int { return child + size(a) }}, Resolvers: map[string]g.Resolver{"Query.list": func(_ context.Context, f g.Field) (any, error) { return size(f.Arguments), nil }}}
 		}
 		schema, err := g.New(c.Schema, opt)
 		if err != nil {

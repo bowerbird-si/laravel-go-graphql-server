@@ -182,7 +182,7 @@ func (e *execution) resolve(typ string, parent Object, f *selected, def *node) (
 		if cause := recover(); cause != nil {
 			if _, ok := cause.(argumentError); ok {
 				err = cause.(argumentError)
-			} else if cause == budgetError {
+			} else if cause == budgetError || cause == context.Canceled || cause == context.DeadlineExceeded {
 				panic(cause)
 			} else {
 				err = fmt.Errorf("%v", cause)
@@ -230,7 +230,11 @@ func (e *execution) spend(meta bool, n int) {
 	if meta {
 		budget = &e.metaRemaining
 	}
-	if n > *budget || e.ctx.Err() != nil {
+	if e.ctx != nil && e.ctx.Err() != nil {
+		panic(e.ctx.Err())
+	}
+	if n > *budget {
+		*budget = 0
 		panic(budgetError)
 	}
 	*budget -= n
@@ -411,6 +415,8 @@ func (e *execution) complete(t *node, v any, err error, f *selected, path []any,
 
 // QueryPlan indexes selected field names after expanding fragments and directives.
 type QueryPlan struct {
+	// Visits counts fields and fragments before merging response keys.
+	Visits   int
 	Children map[string]*QueryPlan
 	owners   map[string]bool
 }
@@ -423,6 +429,7 @@ func (e *execution) plan(typ string, set []*node) QueryPlan {
 func (e *execution) project(p *QueryPlan, typ string, set []*node, parents []string) {
 	for _, f := range set {
 		e.spend(false, 1)
+		p.Visits++
 		if !e.included(f) {
 			continue
 		}
@@ -442,7 +449,9 @@ func (e *execution) project(p *QueryPlan, typ string, set []*node, parents []str
 			}
 			if sub := f.Child("selectionSet"); sub != nil {
 				next := name(find(e.s.schema.Lookup(typ), "fields", k).Child("type"))
+				before := child.Visits
 				e.project(child, next, sub.Children, nil)
+				p.Visits += child.Visits - before
 			}
 		} else {
 			if f.Kind == "FragmentSpread" {

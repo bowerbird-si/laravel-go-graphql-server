@@ -2,6 +2,7 @@ package validation
 
 import (
 	"fmt"
+	"github.com/bowerbird-si/laravel-go-graphql-server/types"
 	"math"
 )
 
@@ -96,4 +97,14 @@ func (c *context) limits(d *node, complexity bool) {
 	if limit := c.opt.Complexity; complexity && limit > 0 && m.cost > limit {
 		c.report("QueryComplexity", fmt.Sprintf("Max query complexity should be %d but got %d.", limit, m.cost))
 	}
+}
+
+// OperationCost measures a validated operation with the effective argument values.
+func OperationCost(schema *types.Schema, op *node, fragments map[string]*node, opt Options) int {
+	c := context{schema: schema, fragments: fragments, opt: opt, budget: 32768}
+	m := c.measure(op.Child("selectionSet"), map[*node]metrics{}, 0, schema.Roots[op.Value])
+	if len(c.errors) > 0 || m.cycle {
+		return math.MaxInt
+	}
+	return m.cost
 }

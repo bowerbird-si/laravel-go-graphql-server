@@ -366,8 +366,7 @@ func (p *GraphQL) Register(router *routing.Router) error {
 		for i := len(c.Execution) - 1; i >= 0; i-- {
 			run = c.Execution[i](run)
 		}
-		handler := func(r *web.Request) *web.Response {
-			req := withRequest(r)
+		handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if c.Tracer != nil {
 				ctx, span := c.Tracer.Start(req.Context(), "graphql."+name)
 				defer span.End()
@@ -381,32 +380,36 @@ func (p *GraphQL) Register(router *routing.Router) error {
 				enc.SetIndent("", "  ")
 			}
 			if enc.Encode(result) != nil {
-				return web.JSON(g.Object{"message": "Internal server error"}).WithStatus(500)
+				http.Error(w, "Internal server error", http.StatusInternalServerError)
+				return
 			}
-			out := web.Text(strings.TrimSuffix(body.String(), "\n")).WithHeader("Content-Type", "application/json")
-			if g.BadRequest(result) {
-				out = out.WithStatus(400)
-			}
+			w.Header().Set("Content-Type", "application/json")
 			for k, v := range c.Headers {
-				out = out.WithHeader(k, v)
+				w.Header().Set(k, v)
 			}
-			return out
-		}
+			if g.BadRequest(result) {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			_, _ = w.Write(bytes.TrimSuffix(body.Bytes(), []byte("\n")))
+		})
 		path := "/" + strings.Trim(p.config.Prefix, "/")
-		router.Match(methods, path+"/"+name, handler).Middleware(c.RouteMiddleware...)
-		if name == p.config.Default {
-			router.Match(methods, path, handler).Middleware(c.RouteMiddleware...)
+		for _, method := range methods {
+			registerHTTP(router, method, path+"/"+name, handler, c.RouteMiddleware)
+			if name == p.config.Default {
+				registerHTTP(router, method, path, handler, c.RouteMiddleware)
+			}
 		}
 	}
 	return nil
 }
 
-func response(result any) *web.Response {
-	out := web.JSON(result)
-	if g.BadRequest(result) {
-		return out.WithStatus(http.StatusBadRequest)
-	}
-	return out
+// Handle keeps the body available for GraphQL multipart and JSON decoding.
+func registerHTTP(router *routing.Router, method, path string, handler http.Handler, layers []web.Middleware) {
+	route := router.Handle(method+" "+path, handler)
+	route.Middleware(layers...)
+	route.Middleware(web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		return next(r.WithHTTP(withRequest(r)))
+	}))
 }
 
 type requestKey struct{}
