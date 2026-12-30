@@ -53,9 +53,8 @@ func (c *context) variables(d *node) {
 	stack := []*node{d}
 	seen := map[string]bool{}
 	var uses []usage
-	for len(stack) > 0 && c.charge() {
-		x := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
+	for index := 0; index < len(stack) && c.charge(); index++ {
+		x := stack[index]
 		uses = append(uses, c.uses[x]...)
 		for _, f := range spreads(x) {
 			if !seen[name(f)] {

@@ -66,7 +66,7 @@ func Find(n *language.Node, role, name string) *language.Node {
 
 // BuildSchema parses SDL and validates the resulting type graph.
 func BuildSchema(sdl string) (*Schema, error) {
-	doc, err := language.Parse(sdl, language.Options{})
+	doc, err := language.ParseSchema(sdl)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func BuildSchema(sdl string) (*Schema, error) {
 
 // Extend returns a new schema. Existing definitions are not changed.
 func (s *Schema) Extend(sdl string) (*Schema, error) {
-	doc, err := language.Parse(sdl, language.Options{})
+	doc, err := language.ParseSchema(sdl)
 	if err != nil {
 		return nil, err
 	}

@@ -121,7 +121,7 @@ func (c *context) arguments(n, def, parent *node) {
 		}
 		hint := ""
 		if n.Kind != "Directive" || c.directiveDefs[name(n)] == nil {
-			hint = suggest(name(a), names(def, "arguments"), "")
+			hint = c.suggest(name(a), names(def, "arguments"), "")
 		}
 		c.report("KnownArgumentNames", fmt.Sprintf(`Unknown argument "%s" on %s.`, name(a), dest)+hint, a)
 	}
@@ -195,7 +195,7 @@ func (c *context) value(v, t *node, hasDefault bool) {
 	} else if def != nil && def.Value == "enum" {
 		opts := names(def, "values")
 		if v.Kind != "EnumValue" {
-			c.report("ValuesOfCorrectType", fmt.Sprintf(`Enum "%s" cannot represent non-enum value: %s.`, name(t), printNode(v))+suggest(v.Value, opts, "the enum value "), v)
+			c.report("ValuesOfCorrectType", fmt.Sprintf(`Enum "%s" cannot represent non-enum value: %s.`, name(t), printNode(v))+c.suggest(printNode(v), opts, "the enum value "), v)
 		} else if find(def, "values", v.Value) == nil {
 			found := false
 			for _, k := range opts {
@@ -204,15 +204,20 @@ func (c *context) value(v, t *node, hasDefault bool) {
 				}
 			}
 			if !found {
-				c.report("ValuesOfCorrectType", fmt.Sprintf(`Value "%s" does not exist in "%s" enum.`, v.Value, name(t))+suggest(v.Value, opts, "the enum value "), v)
+				c.report("ValuesOfCorrectType", fmt.Sprintf(`Value "%s" does not exist in "%s" enum.`, v.Value, name(t))+c.suggest(v.Value, opts, "the enum value "), v)
 			}
 		}
 	} else if def != nil && v.Kind != "ObjectValue" {
+		expected = name(t)
 		invalid()
 	}
 	if v.Kind == "ListValue" {
 		for _, item := range v.Children {
-			c.value(item, nil, false)
+			if item.Kind == "Variable" {
+				c.value(item, t, false)
+			} else {
+				c.value(item, nil, false)
+			}
 		}
 	}
 	if v.Kind != "ObjectValue" {
@@ -241,7 +246,7 @@ func (c *context) value(v, t *node, hasDefault bool) {
 		k := name(f)
 		decl := find(def, "fields", k)
 		if def != nil && def.Value == "input" && decl == nil {
-			c.report("ValuesOfCorrectType", fmt.Sprintf(`Field "%s" is not defined by type "%s".`, k, name(t))+suggest(k, names(def, "fields"), ""), f)
+			c.report("ValuesOfCorrectType", fmt.Sprintf(`Field "%s" is not defined by type "%s".`, k, name(t))+c.suggest(k, names(def, "fields"), ""), f)
 		}
 		if prev := seen[k]; prev != nil {
 			c.report("UniqueInputFieldNames", fmt.Sprintf(`There can be only one input field named "%s".`, k), prev, f.Child("name"))

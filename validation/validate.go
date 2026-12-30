@@ -33,6 +33,7 @@ type Rule func(*types.Schema, *language.Node) []Error
 
 // Options selects rules by PHP class name. A nil rule map enables default validation.
 type Options struct {
+	FieldCost            func(string, *language.Node, int) int
 	Rules                map[string]bool
 	Custom               []Rule
 	Depth, Complexity    int
@@ -221,12 +222,25 @@ func Validate(schema *types.Schema, doc *node, opt Options) []Error {
 	}
 	return c.errors
 }
+func (c *context) suggest(input string, opts []string, prefix string) string {
+	for _, option := range opts {
+		if len(c.errors) >= 100 {
+			return ""
+		}
+		cost := 1 + min(len(input), 256)*min(len(option), 256)/64
+		c.budget -= min(cost, c.budget-1)
+		if !c.charge() {
+			return ""
+		}
+	}
+	return suggest(input, opts, prefix)
+}
 func (c *context) known(t *node) {
 	for t != nil && t.Kind != "NamedType" {
 		t = t.Child("type")
 	}
 	if t != nil && c.schema.Lookup(name(t)) == nil {
-		c.report("KnownTypeNames", fmt.Sprintf(`Unknown type "%s".`, name(t))+suggest(name(t), c.schema.TypeNames(), ""), t)
+		c.report("KnownTypeNames", fmt.Sprintf(`Unknown type "%s".`, name(t))+c.suggest(name(t), c.schema.TypeNames(), ""), t)
 	}
 }
 func (c *context) sdl(n *node) {
@@ -248,11 +262,14 @@ func (c *context) sdl(n *node) {
 		}
 	}
 }
-func (c *context) selection(set, parent *node) {
+func (c *context) selection(set, parent *node) { c.selectSet(set, parent, false) }
+func (c *context) selectSet(set, parent *node, inline bool) {
 	if set == nil || !c.charge() {
 		return
 	}
-	c.conflicts(set, parent)
+	if !inline {
+		c.conflicts(set, parent)
+	}
 	for _, f := range set.Children {
 		if !c.charge() {
 			return
@@ -321,7 +338,7 @@ func (c *context) selection(set, parent *node) {
 				c.known(cond)
 			}
 			c.directives(f, loc)
-			c.selection(f.Child("selectionSet"), out)
+			c.selectSet(f.Child("selectionSet"), out, true)
 		}
 	}
 }
@@ -348,7 +365,7 @@ func (c *context) unknownField(parent, f *node) {
 	if len(objects) > 0 {
 		msg += " Did you mean to use an inline fragment on " + quoted(append(interfaces, objects...)) + "?"
 	} else {
-		msg += suggest(name(f), names(parent, "fields"), "")
+		msg += c.suggest(name(f), names(parent, "fields"), "")
 	}
 	c.report("FieldsOnCorrectType", msg, f)
 }

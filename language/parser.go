@@ -441,7 +441,7 @@ func parse(source string, opt Options, mode string) (*Node, *SyntaxError) {
 	if opt.RecursionLimit <= 0 || opt.RecursionLimit > 48 {
 		opt.RecursionLimit = 48
 	}
-	tokens, err := Lex(source, opt.MaxTokens)
+	tokens, err := scan(source, opt.MaxTokens, mode == "schema")
 	p := parser{options: opt, lexErr: err}
 	p.options.NoLocation = false
 	for _, t := range tokens {
@@ -493,3 +493,6 @@ func ParseType(source string, opt Options) (*Node, *SyntaxError) { return parse(
 
 // ParseValue reads a variable or literal.
 func ParseValue(source string, opt Options) (*Node, *SyntaxError) { return parse(source, opt, "value") }
+
+// ParseSchema accepts application SDL without request size limits.
+func ParseSchema(source string) (*Node, *SyntaxError) { return parse(source, Options{}, "schema") }

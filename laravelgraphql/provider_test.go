@@ -5,7 +5,9 @@ import (
 	"fmt"
 	g "github.com/bowerbird-si/laravel-go-graphql-server"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 	"go.opentelemetry.io/otel/trace/noop"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 )
@@ -54,5 +56,18 @@ func TestProvider(t *testing.T) {
 	got, err = p.Query(t.Context(), "default", g.Request{Query: "{ contact }"})
 	if err != nil || got["errors"] == nil {
 		t.Fatal(got, err)
+	}
+}
+
+func TestRequestContext(t *testing.T) {
+	r := web.NewRequest(httptest.NewRequest("POST", "/graphql", nil))
+	ctx := withRequest(r).Context()
+	if RequestFrom(ctx) != r {
+		t.Fatal("missing request")
+	}
+	registry := New(Config{Schemas: map[string]SchemaConfig{"default": {SDL: "interface Node{mail:String} type User implements Node{mail:String} type Query{me:User}", Fields: map[string]Field{"Node.mail": {Authorize: func(ctx context.Context, _ g.Field) bool { return RequestFrom(ctx) == nil }, AuthorizationMessage: "Denied"}}, Options: g.Options{Resolvers: map[string]g.Resolver{"User.mail": func(context.Context, g.Field) (any, error) { t.Fatal("unexpected field"); return nil, nil }}}}}})
+	out, err := registry.Query(ctx, "", g.Request{Query: "{me{mail}}", Root: g.Object{"me": g.Object{}}})
+	if err != nil || out["errors"].([]g.Object)[0]["message"] != "Denied" {
+		t.Fatal(out, err)
 	}
 }

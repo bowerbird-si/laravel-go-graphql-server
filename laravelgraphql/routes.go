@@ -19,7 +19,7 @@ func Routes(router *routing.Router, schemas map[string]graphqlserver.Server) {
 		if name != "" && name != "default" {
 			path += "/" + name
 		}
-		router.Post(path, func(r *web.Request) *web.Response { return response(server.Handle(r.Request)) })
+		router.Post(path, func(r *web.Request) *web.Response { return response(server.Handle(withRequest(r))) })
 	}
 }
 

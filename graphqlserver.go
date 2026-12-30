@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/bowerbird-si/laravel-go-graphql-server/language"
@@ -39,6 +41,7 @@ type Field struct {
 	Type, Name string
 	Arguments  Object
 	Selection  []*node
+	Plan       QueryPlan
 	Variables  Object
 }
 
@@ -55,6 +58,18 @@ func (e ClientError) Error() string { return e.Message }
 
 // Options sets schema policy. Zero values retain the default budgets.
 type Options struct {
+	ExecutionBudget             int
+	Policies                    map[string][]Policy
+	ResolveType                 map[string]func(context.Context, Object) string
+	IsTypeOf                    map[string]func(context.Context, Object) bool
+	Visible                     func(object, field string) bool
+	TypeLoader                  func(string) (string, error)
+	LoadTypes                   []string
+	FieldComplexity             map[string]func(int, Object) int
+	Report                      func(context.Context, []any, error)
+	ErrorFormatter              func(Object) Object
+	ErrorsHandler               func([]Object) []Object
+	RejectUnusedVariables       bool
 	Depth, Complexity           int
 	DisableIntrospection, Debug bool
 	Resolvers                   map[string]Resolver
@@ -74,15 +89,42 @@ type Schema struct {
 
 // New implements BuildSchema::build. Use New("type Query { ok: Boolean }", Options{}).
 func New(sdl string, opt Options) (*Schema, error) {
+	for _, key := range opt.LoadTypes {
+		if opt.TypeLoader == nil {
+			return nil, errors.New("missing type loader")
+		}
+		extra, err := opt.TypeLoader(key)
+		if err != nil {
+			return nil, err
+		}
+		sdl += "\n" + extra
+	}
 	schema, err := types.BuildSchema(sdl)
 	if err != nil {
 		return nil, err
 	}
-	return FromSchema(schema, opt), nil
+	return FromSchema(schema, opt)
 }
 
 // FromSchema attaches execution options to a validated schema.
-func FromSchema(source *types.Schema, opt Options) *Schema {
+func FromSchema(source *types.Schema, opt Options) (*Schema, error) {
+	if opt.Visible != nil {
+		doc, bad := language.ParseSchema(source.Print(types.PrintOptions{}))
+		if bad != nil {
+			return nil, errors.New(bad.Message)
+		}
+		for _, d := range doc.Children {
+			if d.Value == "type" || d.Value == "interface" {
+				d.Children = slices.DeleteFunc(d.Children, func(f *node) bool { return f.Role == "fields" && !opt.Visible(name(d), name(f)) })
+			}
+		}
+		built, err := types.Build(doc.Children)
+		if err != nil {
+			return nil, err
+		}
+		built.Scalars = source.Scalars
+		source = built
+	}
 	schema := *source
 	schema.Scalars = map[string]types.Scalar{}
 	for k, v := range source.Scalars {
@@ -101,13 +143,75 @@ func FromSchema(source *types.Schema, opt Options) *Schema {
 		}
 		schema.Scalars[k] = scalar
 	}
-	if opt.Depth <= 0 || opt.Depth > 32 {
+	if opt.Depth < 0 || opt.Depth > 32 || opt.Complexity < 0 || opt.Complexity > 1000 || opt.ExecutionBudget < 0 {
+		return nil, errors.New("expected depth 1..32, complexity 1..1000 and a positive execution budget (zero selects defaults)")
+	}
+	if opt.Depth == 0 {
 		opt.Depth = 13
 	}
-	if opt.Complexity <= 0 || opt.Complexity > 1000 {
+	if opt.Complexity == 0 {
 		opt.Complexity = 500
 	}
-	return &Schema{&schema, opt}
+	if opt.ExecutionBudget == 0 {
+		opt.ExecutionBudget = 1000000
+	}
+	if opt.Report == nil {
+		opt.Report = func(ctx context.Context, path []any, err error) {
+			slog.ErrorContext(ctx, "graphql.resolve", "path", path, "error", err)
+		}
+	}
+	check := func(key string) error {
+		typ, field, _ := strings.Cut(key, ".")
+		d := schema.Lookup(typ)
+		if d == nil || (d.Value != "type" && d.Value != "interface") || find(d, "fields", field) == nil {
+			return fmt.Errorf("unknown GraphQL field %q", key)
+		}
+		return nil
+	}
+	for key, fn := range opt.Resolvers {
+		if err := check(key); err != nil {
+			return nil, err
+		}
+		if fn == nil {
+			return nil, fmt.Errorf("missing resolver for %s", key)
+		}
+	}
+	for key, fn := range opt.FieldComplexity {
+		if err := check(key); err != nil {
+			return nil, err
+		}
+		if fn == nil {
+			return nil, fmt.Errorf("missing complexity function for %s", key)
+		}
+	}
+	policies := map[string][]Policy{}
+	for key, list := range opt.Policies {
+		if err := check(key); err != nil {
+			return nil, err
+		}
+		if len(list) == 0 {
+			return nil, fmt.Errorf("missing policy for %s", key)
+		}
+		for _, policy := range list {
+			if policy == nil {
+				return nil, fmt.Errorf("missing policy for %s", key)
+			}
+		}
+	}
+	for _, d := range schema.Definitions {
+		if d.Value != "type" {
+			continue
+		}
+		for _, f := range members(d, "fields") {
+			key := name(d) + "." + name(f)
+			for _, iface := range members(d, "interfaces") {
+				policies[key] = append(policies[key], opt.Policies[name(iface)+"."+name(f)]...)
+			}
+			policies[key] = append(policies[key], opt.Policies[key]...)
+		}
+	}
+	opt.Policies = policies
+	return &Schema{&schema, opt}, nil
 }
 
 // Introspection returns a schema copy with the requested introspection policy.
@@ -141,6 +245,7 @@ func Build(options Options, sdl string, types ...Definition) (*Schema, error) {
 func failure(msg string) Object { return Object{"errors": []Object{{"message": msg}}} }
 
 const limit = "Request limit exceeded."
+const budgetError = "Execution budget exceeded (execution_budget)."
 const internal = "Internal server error"
 
 func location(n *node) []validation.Location {
@@ -223,13 +328,36 @@ func (s *Schema) check(doc *node, frags map[string]*node) Object {
 func (s *Schema) Execute(ctx context.Context, r Request) Object { return s.execute(ctx, r, nil) }
 func (s *Schema) execute(ctx context.Context, r Request, order map[string][]string) (result Object) {
 	defer func() {
-		if recover() != nil {
-			result = failure(internal)
+		if cause := recover(); cause != nil {
+			switch v := cause.(type) {
+			case argumentError:
+				result = Object{"errors": []Object{{"message": v.message, "locations": location(v.at)}}}
+			default:
+				if cause == budgetError {
+					result = failure(budgetError)
+				} else {
+					s.opt.Report(ctx, nil, fmt.Errorf("%v", cause))
+					result = failure(internal)
+				}
+			}
 		}
 	}()
 	if b, err := json.Marshal(r.Variables); err != nil || len(b) > 65536 {
 		return failure(limit)
 	}
+	defer func() {
+		if items, ok := result["errors"].([]Object); ok {
+			if format := s.opt.ErrorFormatter; format != nil {
+				for i, item := range items {
+					items[i] = format(item)
+				}
+			}
+			if handle := s.opt.ErrorsHandler; handle != nil {
+				items = handle(items)
+			}
+			result["errors"] = items
+		}
+	}()
 	doc, bad := parse(r.Query)
 	if bad != nil {
 		return bad
@@ -265,13 +393,51 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 	if bad = s.check(doc, frags); bad != nil {
 		return bad
 	}
+	if s.opt.RejectUnusedVariables {
+		unused := map[string]bool{}
+		for k := range r.Variables {
+			unused[k] = true
+		}
+		for _, d := range doc.Children {
+			if d.Kind == "OperationDefinition" {
+				for _, v := range members(d, "variableDefinitions") {
+					delete(unused, name(v.Child("variable")))
+				}
+			}
+		}
+		if len(unused) > 0 {
+			var keys []string
+			for k := range unused {
+				keys = append(keys, k)
+			}
+			slices.Sort(keys)
+			return failure("The following variables were provided but not consumed: " + strings.Join(keys, ", "))
+		}
+	}
 	flags := map[string]bool{}
 	for k, v := range r.Variables {
 		if b, ok := v.(bool); ok {
 			flags[k] = b
 		}
 	}
-	errs := validation.Validate(s.schema, doc, validation.Options{Variables: flags, Complexity: s.opt.Complexity, DisableIntrospection: s.opt.DisableIntrospection, Custom: s.opt.Rules})
+	errs := validation.Validate(s.schema, doc, validation.Options{FieldCost: func(parent string, f *node, child int) int {
+		fn := s.opt.FieldComplexity[parent+"."+name(f)]
+		if fn == nil {
+			return child + 1
+		}
+		args := Object{}
+		def := find(s.schema.Lookup(parent), "fields", name(f))
+		for _, a := range members(def, "arguments") {
+			v := find(f, "arguments", name(a)).Child("value")
+			if v == nil {
+				v = a.Child("defaultValue")
+			}
+			if v != nil {
+				args[name(a)] = normalize(name(a.Child("type")), raw(v, r.Variables))
+			}
+		}
+		return fn(child, args)
+	}, Variables: flags, Complexity: s.opt.Complexity, DisableIntrospection: s.opt.DisableIntrospection, Custom: s.opt.Rules})
 	if len(errs) > 0 {
 		items := []Object{}
 		for _, err := range errs {
@@ -296,15 +462,21 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 	if root == "" {
 		return Object{"errors": []Object{{"message": "Schema is not configured for " + op.Value + "s.", "locations": location(op)}}}
 	}
-	ex := execution{ctx: ctx, s: s, vars: Object{}, remaining: 10000, frags: frags, order: order, mutation: op.Value == "mutation"}
+	ex := execution{ctx: ctx, s: s, vars: Object{}, remaining: s.opt.ExecutionBudget, metaRemaining: 1000000, frags: frags, order: order, mutation: op.Value == "mutation"}
 	ex.variables(op, r.Variables)
 	if len(ex.errors) > 0 {
 		return Object{"errors": ex.errors}
 	}
-	data, failed := ex.object(root, r.Root, op.Child("selectionSet").Children, nil)
+	var failed bool
+	data := ex.object(root, r.Root, op.Child("selectionSet").Children, nil, func() { failed = true })
+	ex.flush()
 	result = Object{}
 	if !failed {
-		result["data"] = data
+		if len(data) == 0 {
+			result["data"] = []any{}
+		} else {
+			result["data"] = data
+		}
 	}
 	if len(ex.errors) > 0 {
 		result["errors"] = ex.errors

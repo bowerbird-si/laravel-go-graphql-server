@@ -11,7 +11,7 @@ type metrics struct {
 }
 
 // Measure nested selections separately from the work contributed by each spread.
-func (c *context) measure(n *node, memo map[*node]metrics, level int) metrics {
+func (c *context) measure(n *node, memo map[*node]metrics, level int, parent string) metrics {
 	if n == nil {
 		return metrics{}
 	}
@@ -32,13 +32,26 @@ func (c *context) measure(n *node, memo map[*node]metrics, level int) metrics {
 			target = c.fragments[name(f)]
 		}
 		sub := target.Child("selectionSet")
-		m := c.measure(sub, memo, level+1)
+		next := parent
+		if f.Kind == "Field" {
+			next = name(find(c.schema.Lookup(parent), "fields", name(f)).Child("type"))
+		} else if cond := target.Child("typeCondition"); cond != nil {
+			next = name(cond)
+		}
+		m := c.measure(sub, memo, level+1, next)
 		if f.Kind == "Field" {
 			if sub != nil {
 				m.nested++
 			}
 			if m.cost < math.MaxInt {
-				m.cost++
+				if c.opt.FieldCost != nil {
+					m.cost = c.opt.FieldCost(parent, f, m.cost)
+					if m.cost < 0 {
+						m.cost = math.MaxInt
+					}
+				} else {
+					m.cost++
+				}
 			}
 			if name(f) == "__schema" || c.excluded(f) {
 				m.cost = 0
@@ -75,7 +88,7 @@ func (c *context) limits(d *node, complexity bool) {
 	if !complexity && c.opt.Depth <= 0 {
 		return
 	}
-	m := c.measure(d.Child("selectionSet"), map[*node]metrics{}, 0)
+	m := c.measure(d.Child("selectionSet"), map[*node]metrics{}, 0, c.schema.Roots[d.Value])
 	depth := max(0, m.nested-1)
 	if limit := c.opt.Depth; !complexity && limit > 0 && (depth > limit || m.cycle) {
 		c.report("QueryDepth", fmt.Sprintf("Max query depth should be %d but got %d.", limit, max(depth, limit+1)))

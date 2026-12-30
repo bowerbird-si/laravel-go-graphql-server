@@ -21,11 +21,15 @@ type Store interface {
 
 // Server implements GraphQL HTTP. Enable batches explicitly with Batch.
 type Server struct {
-	Schema    *Schema
-	Batch     bool
-	Rebing    bool
-	Persisted Store
-	Root      Object
+	Schema                        *Schema
+	QueryIDPrefix                 string
+	MaxBatchSize                  int
+	Headers                       http.Header
+	Pretty, EscapeHTML, CsrfGuard bool
+	Batch                         bool
+	Rebing                        bool
+	Persisted                     Store
+	Root                          Object
 }
 
 // ServeHTTP handles a bounded GraphQL request.
@@ -37,7 +41,15 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
+	enc.SetEscapeHTML(s.EscapeHTML)
+	if s.Pretty {
+		enc.SetIndent("", "  ")
+	}
+	for k, values := range s.Headers {
+		for _, v := range values {
+			w.Header().Add(k, v)
+		}
+	}
 	result := s.Handle(r)
 	if BadRequest(result) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -55,13 +67,13 @@ func (s Server) run(r *http.Request, req Request) any {
 	req.Root = s.Root
 	var register string
 	if req.QueryID != "" {
-		if s.Persisted == nil {
+		if s.Persisted == nil || s.QueryIDPrefix == "" {
 			return failure("Persisted queries are not supported by this server")
 		}
 		if req.Query != "" {
 			return failure("Only one of query and queryId may be provided.")
 		}
-		q, ok := s.Persisted.Get(req.QueryID)
+		q, ok := s.Persisted.Get(s.QueryIDPrefix + req.QueryID)
 		if !ok {
 			return failure("PersistedQueryNotFound")
 		}
@@ -109,7 +121,16 @@ const maxBody = 256 << 10
 // Handle returns the JSON value to pass to Laravel's web.JSON.
 func (s Server) Handle(r *http.Request) any {
 	bad := failure("Invalid GraphQL request.")
-	if r.Method == "GET" || r.Method == "POST" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+	if s.CsrfGuard {
+		if msg := CheckCSRF(r); msg != "" {
+			return Object{"message": msg}
+		}
+	}
+	media, _, mediaErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mediaErr != nil && r.Header.Get("Content-Type") != "" && r.Method != "GET" {
+		return bad
+	}
+	if r.Method == "GET" || r.Method == "POST" && media == "application/x-www-form-urlencoded" {
 		var rawQuery string
 		if r.Method == "GET" {
 			rawQuery = r.URL.RawQuery
@@ -141,7 +162,7 @@ func (s Server) Handle(r *http.Request) any {
 	if r.Method != "POST" || r.Body == nil {
 		return bad
 	}
-	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+
 	if media == "multipart/form-data" {
 		return s.upload(r)
 	}
@@ -164,7 +185,7 @@ func (s Server) Handle(r *http.Request) any {
 	data = bytes.TrimSpace(data)
 	if len(data) > 0 && data[0] == '[' {
 		var requests []Request
-		if !decode(data, &requests) || len(requests) == 0 || len(requests) > 10 {
+		if !decode(data, &requests) || len(requests) == 0 || len(requests) > 10 || s.MaxBatchSize != 0 && len(requests) > s.MaxBatchSize {
 			return bad
 		}
 		out := make([]any, len(requests))
@@ -189,6 +210,7 @@ func (s Server) Handle(r *http.Request) any {
 
 func decode(data []byte, dst any) bool {
 	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
 	depth := 0
 	for {
 		t, err := d.Token()
@@ -210,7 +232,9 @@ func decode(data []byte, dst any) bool {
 			}
 		}
 	}
-	return json.Unmarshal(data, dst) == nil
+	d = json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	return d.Decode(dst) == nil && d.Decode(new(any)) == io.EOF
 }
 
 // Upload is a multipart file in a top-level Upload variable. Treat Name as untrusted.
@@ -275,3 +299,25 @@ func (s Server) upload(r *http.Request) any {
 
 // BadRequest identifies a Laravel transport failure before GraphQL execution.
 func BadRequest(result any) bool { obj, ok := result.(Object); return ok && obj["message"] != nil }
+
+// CheckCSRF returns Rebing's default CsrfGuard rejection reason or an empty string.
+func CheckCSRF(r *http.Request) string {
+	if r.Method == "GET" {
+		return "GET requests are not allowed by CSRF guard"
+	}
+	switch strings.ToLower(r.Header.Get("Sec-Fetch-Site")) {
+	case "same-origin", "same-site":
+		return ""
+	case "cross-site", "none":
+		return "Cross-site requests are not allowed"
+	}
+	if r.Header.Values("X-Requested-With") != nil {
+		return ""
+	}
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	switch media {
+	case "", "multipart/form-data", "text/plain", "application/x-www-form-urlencoded":
+		return "Request lacks indicators that it was not forged (no Sec-Fetch-Site, no custom header, simple Content-Type)"
+	}
+	return ""
+}

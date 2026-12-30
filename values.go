@@ -1,6 +1,7 @@
 package graphqlserver
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/bowerbird-si/laravel-go-graphql-server/language"
 	"github.com/bowerbird-si/laravel-go-graphql-server/types"
@@ -43,10 +44,37 @@ func raw(v *node, vars Object) any {
 	return v.Value
 }
 
+type argumentError struct {
+	at      *node
+	message string
+}
+
+func (a argumentError) Error() string { return a.message }
+func (e *execution) argument(n, a, v *node, depth int) (value any) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			if _, ok := cause.(argumentError); ok {
+				msg := fmt.Sprintf("Argument %q has invalid value %s.", name(a), language.Print(v))
+				if v.Kind == "Variable" {
+					msg = fmt.Sprintf("Argument %q of non-null type %q must not be null.", name(a), language.Print(a.Child("type")))
+				}
+				if v.Kind == "Variable" {
+					panic(argumentError{n, msg})
+				}
+				panic(argumentError{v, msg})
+			}
+			panic(cause)
+		}
+	}()
+	return e.literal(a.Child("type"), v, depth)
+}
 func (e *execution) literal(t, v *node, depth int) any {
 	e.remaining--
 	if depth > 48 || e.remaining < 0 {
-		panic(limit)
+		panic(budgetError)
+	}
+	if v != nil && v.Kind == "Variable" && t != nil && t.Kind == "NonNullType" && e.vars[name(v)] == nil {
+		panic(argumentError{at: v})
 	}
 	if v == nil || v.Kind == "NullValue" || v.Kind == "Variable" || t == nil {
 		return raw(v, e.vars)
@@ -91,7 +119,7 @@ func (e *execution) args(def, n *node, role string, depth int) Object {
 			v = a.Child("defaultValue")
 		}
 		if v != nil {
-			obj[k] = e.literal(a.Child("type"), v, depth)
+			obj[k] = e.argument(n, a, v, depth)
 		}
 	}
 	return obj
@@ -132,6 +160,9 @@ func (e *execution) variables(op *node, vars Object) {
 				at = fmt.Sprintf(" at \"%s%s\"", k, path)
 			}
 			text := []rune(types.PrintSafe(value))
+			if obj, ok := value.(Object); ok && len(obj) == 0 {
+				text = []rune("[]")
+			}
 			if len(text) > 1000 {
 				text = append(text[:997], '.', '.', '.')
 			}
@@ -142,7 +173,7 @@ func (e *execution) variables(op *node, vars Object) {
 func (e *execution) input(t *node, v any, path string, depth int, report func(any, string, string)) any {
 	e.remaining--
 	if depth > 48 || e.remaining < 0 {
-		panic(limit)
+		panic(budgetError)
 	}
 	if len(e.errors) >= 51 {
 		return nil
@@ -158,11 +189,26 @@ func (e *execution) input(t *node, v any, path string, depth int, report func(an
 	}
 	if t.Kind == "ListType" {
 		items, ok := v.([]any)
+		if obj, yes := v.(Object); yes {
+			list := make([]any, len(obj))
+			ok = true
+			for i := range list {
+				item, has := obj[strconv.Itoa(i)]
+				if !has {
+					ok = false
+					break
+				}
+				list[i] = item
+			}
+			if ok {
+				items = list
+			}
+		}
 		if !ok {
 			return []any{e.input(t.Child("type"), v, path, depth+1, report)}
 		}
 		if len(items) > e.remaining {
-			panic(limit)
+			panic(budgetError)
 		}
 		out := make([]any, len(items))
 		for i, item := range items {
@@ -247,6 +293,17 @@ func (e *execution) input(t *node, v any, path string, depth int, report func(an
 	return v
 }
 func normalize(k string, v any) any {
+	if num, ok := v.(json.Number); ok {
+		switch k {
+		case "ID", "Int", "Float", "Boolean", "String":
+			if i, err := num.Int64(); err == nil {
+				return i
+			}
+			if f, err := num.Float64(); err == nil {
+				return f
+			}
+		}
+	}
 	if f, ok := v.(float64); ok && k == "ID" && math.Trunc(f) == f && math.Abs(f) < 1<<53 {
 		return int64(f)
 	}

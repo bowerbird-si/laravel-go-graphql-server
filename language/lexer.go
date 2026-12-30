@@ -290,7 +290,10 @@ func (c *cursor) next() (Token, *SyntaxError) {
 
 // Lex returns comments and a final EOF. A zero limit selects 4096 tokens.
 func Lex(source string, limit int) ([]Token, *SyntaxError) {
-	if len(source) > 65536 {
+	return scan(source, limit, false)
+}
+func scan(source string, limit int, trusted bool) ([]Token, *SyntaxError) {
+	if !trusted && len(source) > 65536 {
 		return nil, (&cursor{line: 1}).err("Request limit exceeded.")
 	}
 	if limit <= 0 || limit > 4096 {
@@ -317,7 +320,7 @@ func Lex(source string, limit int) ([]Token, *SyntaxError) {
 		}
 		if t.Kind != "Comment" && t.Kind != "<EOF>" {
 			n++
-			if n > limit {
+			if !trusted && n > limit {
 				return tokens, &SyntaxError{fmt.Sprintf("Syntax Error: Document contains more than %d tokens. Parsing aborted.", limit), t.Start, t.Line, t.Column}
 			}
 		}

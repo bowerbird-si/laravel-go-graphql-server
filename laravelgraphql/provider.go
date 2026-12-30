@@ -1,6 +1,7 @@
 package laravelgraphql
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -27,20 +28,31 @@ type Config struct {
 
 // SchemaConfig combines public route settings with application callbacks.
 type SchemaConfig struct {
-	SDL                string           `json:"sdl"`
-	Methods            []string         `json:"method,omitempty"`
-	Types              []string         `json:"types,omitempty"`
-	Batch              bool             `json:"batch,omitempty"`
-	Introspection      bool             `json:"introspection,omitempty"`
-	Depth              int              `json:"query_max_depth,omitempty"`
-	Complexity         int              `json:"query_max_complexity,omitempty"`
-	Fields             map[string]Field `json:"-"`
-	Queries, Mutations map[string]Field `json:"-"`
-	RouteMiddleware    []web.Middleware `json:"-"`
-	Execution          []Middleware     `json:"-"`
-	Store              g.Store          `json:"-"`
-	Options            g.Options        `json:"-"`
-	Tracer             trace.Tracer     `json:"-"`
+	MaxBatchSize          int                                `json:"max_batch_size,omitempty"`
+	ExecutionBudget       int                                `json:"execution_budget,omitempty"`
+	Headers               map[string]string                  `json:"headers,omitempty"`
+	Pretty                bool                               `json:"pretty_json,omitempty"`
+	EscapeHTML            bool                               `json:"escape_html,omitempty"`
+	QueryIDPrefix         string                             `json:"query_id_prefix,omitempty"`
+	CsrfGuard             bool                               `json:"csrf_guard,omitempty"`
+	RejectUnusedVariables bool                               `json:"reject_unused_variables,omitempty"`
+	APQTTL                int                                `json:"apq_ttl,omitempty"`
+	APQDriver             string                             `json:"apq_driver,omitempty"`
+	StoreFactory          func(string, int) (g.Store, error) `json:"-"`
+	SDL                   string                             `json:"sdl"`
+	Methods               []string                           `json:"method,omitempty"`
+	Types                 []string                           `json:"types,omitempty"`
+	Batch                 bool                               `json:"batch,omitempty"`
+	Introspection         bool                               `json:"introspection,omitempty"`
+	Depth                 int                                `json:"query_max_depth,omitempty"`
+	Complexity            int                                `json:"query_max_complexity,omitempty"`
+	Fields                map[string]Field                   `json:"-"`
+	Queries, Mutations    map[string]Field                   `json:"-"`
+	RouteMiddleware       []web.Middleware                   `json:"-"`
+	Execution             []Middleware                       `json:"-"`
+	Store                 g.Store                            `json:"-"`
+	Options               g.Options                          `json:"-"`
+	Tracer                trace.Tracer                       `json:"-"`
 }
 
 // Handler returns the serializable response of a single HTTP request.
@@ -54,13 +66,15 @@ type Check func(context.Context, g.Object) (map[string][]string, error)
 
 // Field defines a query, mutation or object field resolver.
 type Field struct {
-	Signature          string
-	Alias              string
-	Aliases            map[string]string
-	Privacy, Authorize func(context.Context, g.Field) bool
-	Rules              []Check
-	Messages           map[string]string
-	Resolve            g.Resolver
+	AuthorizationMessage string
+	ValidationAttributes map[string]string
+	Signature            string
+	Alias                string
+	Aliases              map[string]string
+	Privacy, Authorize   func(context.Context, g.Field) bool
+	Rules                []Check
+	Messages             map[string]string
+	Resolve              g.Resolver
 }
 
 // Laravel validates typed arguments using the application's Laravel rules.
@@ -108,42 +122,62 @@ func AliasArguments(args g.Object, aliases map[string]string) g.Object {
 // Resolver enforces privacy, authorization and validation before applying aliases.
 func (f Field) Resolver() g.Resolver {
 	return func(ctx context.Context, info g.Field) (any, error) {
-		if f.Privacy != nil && !f.Privacy(ctx, info) {
-			return nil, nil
+		if ok, err := f.check(ctx, info); !ok || err != nil {
+			return nil, err
 		}
-		if f.Authorize != nil && !f.Authorize(ctx, info) {
-			return nil, g.ClientError{Message: "Unauthorized", Extensions: g.Object{"category": "authorization"}}
-		}
-		issues := map[string][]string{}
-		for _, rule := range f.Rules {
-			messages, err := rule(ctx, info.Arguments)
-			if err != nil {
-				return nil, err
-			}
-			for k, list := range messages {
-				if msg := f.Messages[k]; msg != "" {
-					list = []string{msg}
-				}
-				if len(list) > 0 {
-					issues[k] = append(issues[k], list...)
-				}
-			}
-		}
-		if len(issues) > 0 {
-			return nil, g.ClientError{Message: "validation", Extensions: g.Object{"category": "validation", "validation": issues}}
-		}
-		if len(f.Aliases) > 0 {
-			info.Arguments = AliasArguments(info.Arguments, f.Aliases)
-		}
-		if f.Resolve != nil {
-			return f.Resolve(ctx, info)
-		}
-		key := info.Name
-		if f.Alias != "" {
-			key = f.Alias
-		}
-		return info.Parent[key], nil
+		return f.resolve(ctx, info)
 	}
+}
+func (f Field) check(ctx context.Context, info g.Field) (bool, error) {
+	if f.Privacy != nil && !f.Privacy(ctx, info) {
+		return false, nil
+	}
+	if f.Authorize != nil && !f.Authorize(ctx, info) {
+		msg := f.AuthorizationMessage
+		if msg == "" {
+			msg = "Unauthorized"
+		}
+		return false, g.ClientError{Message: msg, Extensions: g.Object{"category": "authorization"}}
+	}
+	issues := map[string][]string{}
+	for _, rule := range f.Rules {
+		messages, err := rule(ctx, info.Arguments)
+		if err != nil {
+			return false, err
+		}
+		for k, list := range messages {
+			if msg := f.Messages[k]; msg != "" {
+				list = []string{msg}
+			}
+			if len(list) > 0 {
+				label := f.ValidationAttributes[k]
+				if label == "" {
+					label = k
+				}
+				for _, msg := range list {
+					msg = strings.ReplaceAll(msg, ":attribute", label)
+					issues[k] = append(issues[k], strings.ReplaceAll(msg, "The "+k+" ", "The "+label+" "))
+				}
+			}
+		}
+	}
+	if len(issues) > 0 {
+		return false, g.ClientError{Message: "validation", Extensions: g.Object{"category": "validation", "validation": issues}}
+	}
+	return true, nil
+}
+func (f Field) resolve(ctx context.Context, info g.Field) (any, error) {
+	if len(f.Aliases) > 0 {
+		info.Arguments = AliasArguments(info.Arguments, f.Aliases)
+	}
+	if f.Resolve != nil {
+		return f.Resolve(ctx, info)
+	}
+	key := info.Name
+	if f.Alias != "" {
+		key = f.Alias
+	}
+	return info.Parent[key], nil
 }
 
 // GraphQL owns a schema and type registry. Configure it before serving requests.
@@ -227,18 +261,35 @@ func (p *GraphQL) Schema(name string) (g.Server, error) {
 	}
 	opt := c.Options
 	opt.DisableIntrospection = !c.Introspection
-	if c.Depth > 0 {
+	if c.Depth != 0 {
 		opt.Depth = c.Depth
 	}
-	if c.Complexity > 0 {
+	if c.Complexity != 0 {
 		opt.Complexity = c.Complexity
+	}
+	if c.MaxBatchSize < 0 || c.MaxBatchSize > 10 || c.APQTTL < 0 {
+		return g.Server{}, fmt.Errorf("expected max_batch_size 1..10 and positive apq_ttl")
+	}
+	if c.ExecutionBudget != 0 {
+		opt.ExecutionBudget = c.ExecutionBudget
+	}
+	opt.RejectUnusedVariables = opt.RejectUnusedVariables || c.RejectUnusedVariables
+	opt.Policies = map[string][]g.Policy{}
+	for key, list := range c.Options.Policies {
+		opt.Policies[key] = append([]g.Policy{}, list...)
+	}
+	bind := func(key string, f Field) {
+		opt.Policies[key] = append(opt.Policies[key], f.check)
+		if f.Resolve != nil || f.Alias != "" || len(f.Aliases) > 0 {
+			opt.Resolvers[key] = f.resolve
+		}
 	}
 	opt.Resolvers = map[string]g.Resolver{}
 	for k, v := range c.Options.Resolvers {
 		opt.Resolvers[k] = v
 	}
 	for k, field := range c.Fields {
-		opt.Resolvers[k] = field.Resolver()
+		bind(k, field)
 	}
 	for _, root := range []struct {
 		name   string
@@ -250,7 +301,7 @@ func (p *GraphQL) Schema(name string) (g.Server, error) {
 		var lines []string
 		for k, f := range root.fields {
 			lines = append(lines, k+f.Signature)
-			opt.Resolvers[root.name+"."+k] = f.Resolver()
+			bind(root.name+"."+k, f)
 		}
 		sort.Strings(lines)
 		sdl += "\ntype " + root.name + " { " + strings.Join(lines, "\n") + " }"
@@ -268,7 +319,20 @@ func (p *GraphQL) Schema(name string) (g.Server, error) {
 	if err != nil {
 		return g.Server{}, err
 	}
-	server := g.Server{Schema: schema, Batch: c.Batch, Persisted: c.Store, Rebing: true}
+	store := c.Store
+	if c.StoreFactory != nil {
+		store, err = c.StoreFactory(c.APQDriver, c.APQTTL)
+		if err != nil {
+			return g.Server{}, err
+		}
+	} else if c.APQTTL != 0 || c.APQDriver != "" {
+		return g.Server{}, fmt.Errorf("configure StoreFactory for APQ settings")
+	}
+	headers := http.Header{}
+	for k, v := range c.Headers {
+		headers.Set(k, v)
+	}
+	server := g.Server{Schema: schema, Batch: c.Batch, MaxBatchSize: c.MaxBatchSize, Persisted: store, Rebing: true, Headers: headers, Pretty: c.Pretty, EscapeHTML: c.EscapeHTML, QueryIDPrefix: c.QueryIDPrefix, CsrfGuard: c.CsrfGuard}
 	p.servers[name] = server
 	return server, nil
 }
@@ -303,13 +367,30 @@ func (p *GraphQL) Register(router *routing.Router) error {
 			run = c.Execution[i](run)
 		}
 		handler := func(r *web.Request) *web.Response {
-			req := r.Request
+			req := withRequest(r)
 			if c.Tracer != nil {
 				ctx, span := c.Tracer.Start(req.Context(), "graphql."+name)
 				defer span.End()
 				req = req.WithContext(ctx)
 			}
-			return response(run(req))
+			result := run(req)
+			var body bytes.Buffer
+			enc := json.NewEncoder(&body)
+			enc.SetEscapeHTML(c.EscapeHTML)
+			if c.Pretty {
+				enc.SetIndent("", "  ")
+			}
+			if enc.Encode(result) != nil {
+				return web.JSON(g.Object{"message": "Internal server error"}).WithStatus(500)
+			}
+			out := web.Text(strings.TrimSuffix(body.String(), "\n")).WithHeader("Content-Type", "application/json")
+			if g.BadRequest(result) {
+				out = out.WithStatus(400)
+			}
+			for k, v := range c.Headers {
+				out = out.WithHeader(k, v)
+			}
+			return out
 		}
 		path := "/" + strings.Trim(p.config.Prefix, "/")
 		router.Match(methods, path+"/"+name, handler).Middleware(c.RouteMiddleware...)
@@ -326,4 +407,16 @@ func response(result any) *web.Response {
 		return out.WithStatus(http.StatusBadRequest)
 	}
 	return out
+}
+
+type requestKey struct{}
+
+func withRequest(r *web.Request) *http.Request {
+	return r.Request.WithContext(context.WithValue(r.Context(), requestKey{}, r))
+}
+
+// RequestFrom returns the Laravel request and its authentication and routing state.
+func RequestFrom(ctx context.Context) *web.Request {
+	req, _ := ctx.Value(requestKey{}).(*web.Request)
+	return req
 }
