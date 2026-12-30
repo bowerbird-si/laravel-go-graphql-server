@@ -46,7 +46,7 @@ Follows [rebing/graphql-laravel](https://github.com/rebing/graphql-laravel) 10.3
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 85 | 67 | 2 | 16 | 47 | 2026-12-30 |
+| core | 102 | 99 | 3 | 0 | 47 | 2026-12-30 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -73,7 +73,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-graphql-server/blob/m
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-24 tests · 47 PHP fixtures · 2 fuzz targets (counted by `kit readme`)
+40 tests · 47 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

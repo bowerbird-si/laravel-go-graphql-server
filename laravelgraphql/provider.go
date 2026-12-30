@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/bowerbird-si/laravel-go-graphql-server/internal/scaffold"
 	"net/http"
 	"os"
 	"sort"
@@ -178,19 +179,12 @@ func Load(path string) (Config, error) {
 	return c, err
 }
 
-// Publish writes a starter configuration without replacing application files.
-func Publish(path string) error {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(file)
-	enc.SetIndent("", "  ")
-	err = enc.Encode(Config{Prefix: "graphql", Default: "default", Schemas: map[string]SchemaConfig{"default": {SDL: "type Query { hello: String }", Methods: []string{"POST"}}}})
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	return err
+// Publish creates a starter configuration without replacing application files.
+func Publish(path string) error { return scaffold.Publish(path) }
+
+// Make writes a Go declaration for one of Rebing's GraphQL commands.
+func Make(dir, command, name string, oneOf bool) (string, error) {
+	return scaffold.Make(dir, command, name, oneOf)
 }
 
 // AddType registers an SDL definition and clears dependent schemas.

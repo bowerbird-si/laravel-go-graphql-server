@@ -111,7 +111,7 @@ func build(source string, definitions []*language.Node, lazy ...Lazy) (*Schema, 
 	declared := map[string]bool{}
 	for _, node := range defs {
 		if node == nil {
-			return nil, fmt.Errorf("expected a schema definition")
+			return nil, diagnostic("expected a schema definition")
 		}
 		if strings.HasSuffix(node.Kind, "Extension") {
 			extensions = append(extensions, node)
@@ -132,22 +132,22 @@ func build(source string, definitions []*language.Node, lazy ...Lazy) (*Schema, 
 						}
 					}
 				}
-				return nil, fmt.Errorf("%s", msg)
+				return nil, diagnostic("%s", msg)
 			}
 			s.SchemaNode = n
 		case "DirectiveDefinition":
 			if s.Directives[name] != nil {
-				return nil, fmt.Errorf(`There can be only one directive named "@%s".`, name)
+				return nil, diagnostic(`There can be only one directive named "@%s".`, name)
 			}
 			s.Directives[name] = n
 		case "ScalarTypeDefinition", "EnumTypeDefinition", "ObjectTypeDefinition", "InterfaceTypeDefinition", "UnionTypeDefinition", "InputObjectTypeDefinition":
 			if declared[name] {
-				return nil, fmt.Errorf(`There can be only one type named "%s".`, name)
+				return nil, diagnostic(`There can be only one type named "%s".`, name)
 			}
 			declared[name] = true
 			s.Types[name] = n
 		default:
-			return nil, fmt.Errorf("Cannot build a schema from %s.", n.Kind)
+			return nil, diagnostic("Cannot build a schema from %s.", n.Kind)
 		}
 		s.Definitions = append(s.Definitions, n)
 	}
@@ -169,10 +169,10 @@ func build(source string, definitions []*language.Node, lazy ...Lazy) (*Schema, 
 			base = s.SchemaNode
 		}
 		if base == nil {
-			return nil, fmt.Errorf(`Cannot extend type "%s" because it is not defined.`, name)
+			return nil, diagnostic(`Cannot extend type "%s" because it is not defined.`, name)
 		}
 		if base.Value != ext.Value {
-			return nil, fmt.Errorf(`Cannot extend non-%s type "%s".`, ext.Value, name)
+			return nil, diagnostic(`Cannot extend non-%s type "%s".`, ext.Value, name)
 		}
 		for _, c := range ext.Children {
 			if c.Role != "name" {
@@ -182,7 +182,7 @@ func build(source string, definitions []*language.Node, lazy ...Lazy) (*Schema, 
 	}
 	for _, root := range Members(s.SchemaNode, "operationTypes") {
 		if s.Roots[root.Value] != "" {
-			return nil, fmt.Errorf("There can be only one %s type in schema.", root.Value)
+			return nil, diagnostic("There can be only one %s type in schema.", root.Value)
 		}
 		s.Roots[root.Value] = Name(root)
 	}
@@ -222,16 +222,16 @@ func (s *Schema) checkDirectives(n *language.Node) error {
 			case "deprecated", "specifiedBy", "oneOf", "include", "skip":
 				continue
 			}
-			return fmt.Errorf(`Unknown directive "@%s".`, name)
+			return diagnostic(`Unknown directive "@%s".`, name)
 		}
 		for _, a := range Members(d, "arguments") {
 			if Find(def, "arguments", Name(a)) == nil {
-				return fmt.Errorf(`Unknown argument "%s" on directive "@%s".`, Name(a), name)
+				return diagnostic(`Unknown argument "%s" on directive "@%s".`, Name(a), name)
 			}
 		}
 		for _, a := range Members(def, "arguments") {
 			if required(a) && Find(d, "arguments", Name(a)) == nil {
-				return fmt.Errorf(`Directive "@%s" argument "%s" of type "%s" is required but not provided.`, name, Name(a), language.Print(a.Child("type")))
+				return diagnostic(`Directive "@%s" argument "%s" of type "%s" is required but not provided.`, name, Name(a), language.Print(a.Child("type")))
 			}
 		}
 	}
@@ -244,13 +244,13 @@ func required(a *language.Node) bool {
 func (s *Schema) reference(t *language.Node, input bool, path string) error {
 	def := s.Types[Name(t)]
 	if def == nil {
-		return fmt.Errorf(`Unknown type "%s".`, Name(t))
+		return diagnostic(`Unknown type "%s".`, Name(t))
 	}
 	if input && def.Value != "scalar" && def.Value != "enum" && def.Value != "input" {
-		return s.locate(fmt.Errorf("The type of %s must be Input Type but got: %s.", path, language.Print(t)), t)
+		return s.locate(diagnostic("The type of %s must be Input Type but got: %s.", path, language.Print(t)), t)
 	}
 	if !input && def.Value == "input" {
-		return s.locate(fmt.Errorf("The type of %s must be Output Type but got: %s.", path, language.Print(t)), t)
+		return s.locate(diagnostic("The type of %s must be Output Type but got: %s.", path, language.Print(t)), t)
 	}
 	return nil
 }
@@ -259,7 +259,7 @@ func (s *Schema) arguments(n *language.Node, path string) error {
 	for _, a := range Members(n, "arguments") {
 		key := path + "(" + Name(a) + ":)"
 		if seen[key] {
-			return fmt.Errorf(`Argument "%s" can only be defined once.`, key)
+			return diagnostic(`Argument "%s" can only be defined once.`, key)
 		}
 		seen[key] = true
 		if err := s.reference(a.Child("type"), true, key); err != nil {
@@ -275,14 +275,14 @@ func (s *Schema) arguments(n *language.Node, path string) error {
 // AssertValid checks operation types, field types, arguments and abstract types.
 func (s *Schema) AssertValid() error {
 	if s.Roots["query"] == "" {
-		return fmt.Errorf("Query root type must be provided.")
+		return diagnostic("Query root type must be provided.")
 	}
 	for _, op := range []string{"query", "mutation", "subscription"} {
 		if name := s.Roots[op]; name != "" {
 			if t := s.Types[name]; t == nil {
-				return fmt.Errorf(`Unknown type "%s".`, name)
+				return diagnostic(`Unknown type "%s".`, name)
 			} else if t.Value != "type" {
-				return fmt.Errorf("%s root type must be Object type, it cannot be %s.", strings.ToUpper(op[:1])+op[1:], name)
+				return diagnostic("%s root type must be Object type, it cannot be %s.", strings.ToUpper(op[:1])+op[1:], name)
 			}
 		}
 	}
@@ -297,22 +297,22 @@ func (s *Schema) AssertValid() error {
 			}
 		}
 		if (n.Value == "type" || n.Value == "interface") && n.Child("fields") == nil {
-			return fmt.Errorf("Type %s must define one or more fields.", name)
+			return diagnostic("Type %s must define one or more fields.", name)
 		}
 		if n.Value == "input" && n.Child("fields") == nil {
-			return fmt.Errorf("Input Object type %s must define one or more fields.", name)
+			return diagnostic("Input Object type %s must define one or more fields.", name)
 		}
 		if n.Value == "enum" && n.Child("values") == nil {
-			return fmt.Errorf("Enum type %s must define one or more values.", name)
+			return diagnostic("Enum type %s must define one or more values.", name)
 		}
 		if n.Value == "union" && n.Child("types") == nil {
-			return fmt.Errorf("Union type %s must define one or more member types.", name)
+			return diagnostic("Union type %s must define one or more member types.", name)
 		}
 		seen := map[string]bool{}
 		for _, field := range Members(n, "fields") {
 			key := name + "." + Name(field)
 			if seen[key] {
-				return fmt.Errorf(`Field "%s" can only be defined once.`, key)
+				return diagnostic(`Field "%s" can only be defined once.`, key)
 			}
 			seen[key] = true
 			if err := s.checkDirectives(field); err != nil {
@@ -326,33 +326,33 @@ func (s *Schema) AssertValid() error {
 			}
 			if Find(n, "directives", "oneOf") != nil {
 				if field.Child("type").Kind == "NonNullType" {
-					return fmt.Errorf("OneOf input object type %s field %s must be nullable.", name, Name(field))
+					return diagnostic("OneOf input object type %s field %s must be nullable.", name, Name(field))
 				}
 				if field.Child("defaultValue") != nil {
-					return fmt.Errorf("OneOf input object type %s field %s cannot have a default value.", name, Name(field))
+					return diagnostic("OneOf input object type %s field %s cannot have a default value.", name, Name(field))
 				}
 			}
 		}
 		for _, v := range Members(n, "values") {
 			if seen[Name(v)] {
-				return fmt.Errorf(`Enum value "%s.%s" can only be defined once.`, name, Name(v))
+				return diagnostic(`Enum value "%s.%s" can only be defined once.`, name, Name(v))
 			}
 			seen[Name(v)] = true
 		}
 		union := map[string]bool{}
 		for _, m := range Members(n, "types") {
 			if union[Name(m)] {
-				return fmt.Errorf("Union type %s can only include type %s once.", name, Name(m))
+				return diagnostic("Union type %s can only include type %s once.", name, Name(m))
 			}
 			union[Name(m)] = true
 			if t := s.Types[Name(m)]; t == nil || t.Value != "type" {
-				return s.locate(fmt.Errorf("Union type %s can only include Object types, it cannot include %s.", name, Name(m)), m)
+				return s.locate(diagnostic("Union type %s can only include Object types, it cannot include %s.", name, Name(m)), m)
 			}
 		}
 		for _, i := range Members(n, "interfaces") {
 			iface := s.Types[Name(i)]
 			if iface == nil || iface.Value != "interface" {
-				return fmt.Errorf("Type %s must only implement Interface types, it cannot implement %s.", name, Name(i))
+				return diagnostic("Type %s must only implement Interface types, it cannot implement %s.", name, Name(i))
 			}
 			if err := s.contract(n, iface); err != nil {
 				return err
@@ -385,5 +385,14 @@ func (s *Schema) locate(err error, nodes ...*language.Node) error {
 		}
 		msg = strings.TrimSuffix(msg, "\n")
 	}
-	return fmt.Errorf("%s\n", msg)
+	return diagnostic("%s\n", msg)
+}
+
+// Diagnostic preserves the wording and punctuation of a PHP schema exception.
+type Diagnostic string
+
+func (e Diagnostic) Error() string { return string(e) }
+
+func diagnostic(format string, args ...any) error {
+	return Diagnostic(fmt.Sprintf(format, args...))
 }

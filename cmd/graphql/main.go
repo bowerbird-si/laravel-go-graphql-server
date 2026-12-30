@@ -3,7 +3,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/bowerbird-si/laravel-go-graphql-server/laravelgraphql"
+	"github.com/bowerbird-si/laravel-go-graphql-server/internal/scaffold"
 	"os"
 )
 
@@ -12,9 +12,9 @@ func main() {
 	var err error
 	switch {
 	case len(args) == 2 && args[0] == "publish":
-		err = laravelgraphql.Publish(args[1])
+		err = scaffold.Publish(args[1])
 	case len(args) == 2 || len(args) == 3 && args[2] == "--oneof":
-		_, err = laravelgraphql.Make("graphql", args[0], args[1], len(args) == 3)
+		_, err = scaffold.Make("graphql", args[0], args[1], len(args) == 3)
 	default:
 		err = fmt.Errorf("usage: graphql publish PATH | graphql make:graphql:KIND NAME [--oneof]")
 	}

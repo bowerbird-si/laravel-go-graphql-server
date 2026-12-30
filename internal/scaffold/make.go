@@ -1,6 +1,8 @@
-package laravelgraphql
+// Package scaffold writes GraphQL application declarations without loading the framework.
+package scaffold
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/format"
 	"os"
@@ -82,4 +84,19 @@ var ` + name + `=laravelgraphql.SchemaConfig{Methods:[]string{"POST"},SDL:"type 
 		err = closeErr
 	}
 	return path, err
+}
+
+// Publish writes a starter configuration without replacing application files.
+func Publish(path string) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(file)
+	enc.SetIndent("", "  ")
+	err = enc.Encode(map[string]any{"prefix": "graphql", "default_schema": "default", "schemas": map[string]any{"default": map[string]any{"sdl": "type Query { hello: String }", "method": []string{"POST"}}}})
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }

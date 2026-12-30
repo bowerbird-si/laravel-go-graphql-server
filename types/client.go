@@ -2,7 +2,7 @@ package types
 
 import (
 	"encoding/json"
-	"fmt"
+
 	"github.com/bowerbird-si/laravel-go-graphql-server/language"
 	"strings"
 )
@@ -18,13 +18,13 @@ type reflected struct {
 
 func (r reflected) typeText(depth int) (string, error) {
 	if depth > 48 {
-		return "", fmt.Errorf("Decorated type deeper than introspection query.")
+		return "", diagnostic("Decorated type deeper than introspection query.")
 	}
 	if r.Kind != "LIST" && r.Kind != "NON_NULL" {
 		return checkedName(r.Name)
 	}
 	if r.OfType == nil {
-		return "", fmt.Errorf("Decorated type deeper than introspection query.")
+		return "", diagnostic("Decorated type deeper than introspection query.")
 	}
 	child, err := r.OfType.typeText(depth + 1)
 	if err != nil {
@@ -37,11 +37,11 @@ func (r reflected) typeText(depth int) (string, error) {
 }
 func checkedName(s string) (string, error) {
 	if len(s) == 0 || len(s) > 256 {
-		return "", fmt.Errorf("Invalid GraphQL name.")
+		return "", diagnostic("Invalid GraphQL name.")
 	}
 	for i, c := range s {
 		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || i > 0 && c >= '0' && c <= '9') {
-			return "", fmt.Errorf("Invalid GraphQL name.")
+			return "", diagnostic("Invalid GraphQL name.")
 		}
 	}
 	return s, nil
@@ -81,7 +81,7 @@ func (r reflected) field(input bool) (string, error) {
 		return "", err
 	}
 	if r.Type == nil {
-		return "", fmt.Errorf("Missing type for %s.", r.Name)
+		return "", diagnostic("Missing type for %s.", r.Name)
 	}
 	t, err := r.Type.typeText(0)
 	if err != nil {
@@ -126,7 +126,7 @@ func (r reflected) definition() (string, error) {
 		}
 	}
 	if keyword == "" {
-		return "", fmt.Errorf("Invalid or incomplete introspection result. Received type with unknown kind: %s.", r.Kind)
+		return "", diagnostic("Invalid or incomplete introspection result. Received type with unknown kind: %s.", r.Kind)
 	}
 	text := keyword + " " + r.Name
 	if r.Description != "" {
@@ -186,7 +186,7 @@ func BuildClientSchema(data []byte) (*Schema, error) {
 		} `json:"__schema"`
 	}
 	if len(data) > 4<<20 || json.Unmarshal(data, &result) != nil || result.Schema == nil {
-		return nil, fmt.Errorf("Invalid or incomplete introspection result.")
+		return nil, diagnostic("Invalid or incomplete introspection result.")
 	}
 	schema := result.Schema
 	var parts []string
