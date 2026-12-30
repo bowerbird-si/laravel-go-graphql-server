@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/bowerbird-si/laravel-go-graphql-server/language"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -119,9 +119,9 @@ func TestDepthAndComplexity(t *testing.T) {
 }
 
 func TestScalarInput(t *testing.T) {
-	schema, err := New("scalar Key type Query {lookup(key:Key):Int}", Options{Literals: map[string]func(*ast.Value) string{
-		"Key": func(v *ast.Value) string {
-			if v.Kind != ast.StringValue {
+	schema, err := New("scalar Key type Query {lookup(key:Key):Int}", Options{Literals: map[string]func(*language.Node) string{
+		"Key": func(v *language.Node) string {
+			if v.Kind != "StringValue" {
 				return "Use a string."
 			}
 			return ""

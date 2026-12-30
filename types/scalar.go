@@ -204,3 +204,6 @@ func Builtin(name string) (Scalar, bool) {
 		ParseLiteral: func(n *language.Node) (any, error) { return literal(name, n) },
 	}, true
 }
+
+// PrintSafe formats a variable for a public coercion diagnostic.
+func PrintSafe(v any) string { return safe(v) }

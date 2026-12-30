@@ -4,7 +4,7 @@ package laravelgraphql
 import (
 	"context"
 	"github.com/bowerbird-si/laravel-go-graphql-server"
-	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/bowerbird-si/laravel-go-graphql-server/types"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -48,27 +48,12 @@ func Select(query *db.Query, f graphqlserver.Field, key string, allowed map[stri
 func Columns(f graphqlserver.Field, key string, allowed map[string]string) []string {
 	columns := []string{key}
 	seen := map[string]bool{key: true}
-	fragments := map[string]bool{}
-	var walk func(ast.SelectionSet)
-	walk = func(set ast.SelectionSet) {
-		for _, item := range set {
-			switch field := item.(type) {
-			case *ast.Field:
-				if col, ok := allowed[field.Name]; ok && !seen[col] {
-					columns = append(columns, col)
-					seen[col] = true
-				}
-			case *ast.InlineFragment:
-				walk(field.SelectionSet)
-			case *ast.FragmentSpread:
-				if field.Definition != nil && !fragments[field.Name] {
-					fragments[field.Name] = true
-					walk(field.Definition.SelectionSet)
-				}
-			}
+	for _, field := range f.Selection {
+		if col, ok := allowed[types.Name(field)]; ok && !seen[col] {
+			columns = append(columns, col)
+			seen[col] = true
 		}
 	}
-	walk(f.Selection)
 	return columns
 
 }

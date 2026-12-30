@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/vektah/gqlparser/v2/ast"
 	"io"
 	"mime"
 	"net/http"
@@ -36,13 +35,15 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(405)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(s.Handle(r))
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s.Handle(r))
 }
 
 func apq(msg, code string) Object {
 	return Object{"errors": []Object{{"message": msg, "extensions": Object{"category": "apq", "code": code}}}}
 }
-func (s Server) run(r *http.Request, req Request) Object {
+func (s Server) run(r *http.Request, req Request) any {
 	req.Root = s.Root
 	var register string
 	if req.QueryID != "" {
@@ -82,22 +83,17 @@ func (s Server) run(r *http.Request, req Request) Object {
 		}
 
 	}
-	if r.Method == "GET" {
-		doc, bad := parse(req.Query)
-		if bad != nil {
-			return bad
-		}
-		for _, op := range doc.Operations {
-			if (req.OperationName == "" || op.Name == req.OperationName) && op.Operation != ast.Query {
-				return failure("GET supports only query operation")
-			}
-		}
+	if req.Query == "" {
+		return failure(`GraphQL Request must include at least one of those two parameters: "query" or "queryId"`)
 	}
-	result := s.Schema.Execute(r.Context(), req)
+	req.http = true
+	req.readOnly = r.Method == "GET"
+	order := map[string][]string{}
+	result := s.Schema.execute(r.Context(), req, order)
 	if register != "" && result["errors"] == nil {
 		s.Persisted.Put(register, req.Query)
 	}
-	return result
+	return encodeResult(result, order)
 }
 
 const maxBody = 256 << 10
@@ -149,17 +145,24 @@ func (s Server) Handle(r *http.Request) any {
 		return s.run(r, Request{Query: string(data)})
 	}
 	if media != "application/json" {
-		return bad
+		if media == "" {
+			return failure(`Missing "Content-Type" header`)
+		}
+		return failure(fmt.Sprintf("Unexpected content type: %q", media))
 	}
 	data = bytes.TrimSpace(data)
 	if len(data) > 0 && data[0] == '[' {
 		var requests []Request
-		if !s.Batch || !decode(data, &requests) || len(requests) == 0 || len(requests) > 10 {
+		if !decode(data, &requests) || len(requests) == 0 || len(requests) > 10 {
 			return bad
 		}
-		out := make([]Object, len(requests))
+		out := make([]any, len(requests))
 		for i, req := range requests {
-			out[i] = s.run(r, req)
+			if !s.Batch {
+				out[i] = failure("Batched queries are not supported by this server")
+			} else {
+				out[i] = s.run(r, req)
+			}
 		}
 		return out
 	}
@@ -202,7 +205,7 @@ type Upload struct {
 	Data []byte `json:"-"`
 }
 
-func (s Server) upload(r *http.Request) Object {
+func (s Server) upload(r *http.Request) any {
 	bad := failure("Invalid upload.")
 	r.Body = http.MaxBytesReader(nil, r.Body, 2<<20)
 	reader, err := r.MultipartReader()
@@ -250,7 +253,7 @@ func (s Server) upload(r *http.Request) Object {
 			if !ok || !exists || v != nil || strings.Contains(name, ".") {
 				return bad
 			}
-			req.Variables[name] = files[key]
+			req.Variables[name] = *files[key]
 		}
 	}
 	return s.run(r, req)

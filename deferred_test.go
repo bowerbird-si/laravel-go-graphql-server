@@ -39,3 +39,25 @@ func TestDeferred(t *testing.T) {
 		}
 	}
 }
+
+func TestSiblingSchedule(t *testing.T) {
+	for _, op := range []string{"query", "mutation"} {
+		calls := 0
+		resolve := func(context.Context, Field) (any, error) {
+			calls++
+			return Later(func(context.Context) (any, error) { return calls, nil }), nil
+		}
+		schema, err := New("type Query { n:Int } type Mutation { n:Int }", Options{Resolvers: map[string]Resolver{"Query.n": resolve, "Mutation.n": resolve}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(schema.ExecuteJSON(t.Context(), Request{Query: op + " { z:n a:n }"}))
+		want := `{"data":{"z":2,"a":2}}`
+		if op == "mutation" {
+			want = `{"data":{"z":1,"a":2}}`
+		}
+		if got != want {
+			t.Fatalf("%s got %s want %s", op, got, want)
+		}
+	}
+}

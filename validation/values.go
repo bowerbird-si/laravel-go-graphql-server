@@ -254,3 +254,8 @@ func (c *context) value(v, t *node, hasDefault bool) {
 func required(n *node) bool {
 	return n.Child("type").Kind == "NonNullType" && n.Child("defaultValue") == nil
 }
+
+// Suggest formats spelling suggestions using the same ordering as document validation.
+func Suggest(input string, def *node, role, prefix string) string {
+	return suggest(input, names(def, role), prefix)
+}

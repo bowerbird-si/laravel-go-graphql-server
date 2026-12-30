@@ -81,3 +81,16 @@ func TestSourceAndFragments(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func FuzzParser(f *testing.F) {
+	f.Add("query Example { ...F } fragment F on Query { x }")
+	f.Add("type Query { x: Int }")
+	f.Fuzz(func(t *testing.T, src string) {
+		if len(src) > 65536 {
+			t.Skip()
+		}
+		if n, err := Parse(src, Options{}); err == nil {
+			Print(n)
+		}
+	})
+}
