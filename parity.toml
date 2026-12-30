@@ -10,7 +10,7 @@ license = "MIT"
 url = "https://github.com/rebing/graphql-laravel"
 
 [fixtures]
-source = "github.com/bowerbird-si/laravel-rust-graphql-server@e7a7e57067d009cb5420da01be7b93ea9ff6d23d:conformance/fixtures"
+source = "github.com/bowerbird-si/laravel-rust-graphql-server@fdadbec94bb12a5b3cceb287e8c93aef77199387:conformance/fixtures"
 path = "testdata/conformance"
 count = 47
 
