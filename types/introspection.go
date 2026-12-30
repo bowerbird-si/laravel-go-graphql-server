@@ -208,3 +208,16 @@ func (s *Schema) Introspection() object {
 	schema["directives"] = directives
 	return object{"__schema": schema}
 }
+
+// TypeNames returns all reachable types in GraphQL introspection order.
+func (s *Schema) TypeNames() []string { return s.typeNames() }
+
+// Directive returns a custom or standard directive definition.
+func (s *Schema) Directive(name string) *language.Node {
+	for _, d := range s.directiveList() {
+		if Name(d) == name {
+			return d
+		}
+	}
+	return nil
+}
