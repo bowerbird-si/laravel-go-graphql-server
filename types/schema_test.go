@@ -40,3 +40,11 @@ func TestSchemaRules(t *testing.T) {
 		}
 	}
 }
+
+func TestContracts(t *testing.T) {
+	for _, sdl := range []string{"input A{a:A!}", "input A{b:B!} input B{a:A!}", "interface Node{id:ID} type Book implements Node{id:String}", "interface Node{id(n:Int):ID} type Book implements Node{id:ID}", "type Book{id:ID} union Result=Book|Book"} {
+		if _, err := BuildSchema("type Query {x:Int} " + sdl); err == nil {
+			t.Fatal(sdl)
+		}
+	}
+}

@@ -23,6 +23,7 @@ type Store interface {
 type Server struct {
 	Schema    *Schema
 	Batch     bool
+	Rebing    bool
 	Persisted Store
 	Root      Object
 }
@@ -37,11 +38,18 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s.Handle(r))
+	result := s.Handle(r)
+	if BadRequest(result) {
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	_ = enc.Encode(result)
 }
 
 func apq(msg, code string) Object {
-	return Object{"errors": []Object{{"message": msg, "extensions": Object{"category": "apq", "code": code}}}}
+	return Object{"errors": []Object{{"message": msg, "extensions": struct {
+		Code     string `json:"code"`
+		Category string `json:"category"`
+	}{code, "apq"}}}}
 }
 func (s Server) run(r *http.Request, req Request) any {
 	req.Root = s.Root
@@ -145,6 +153,9 @@ func (s Server) Handle(r *http.Request) any {
 		return s.run(r, Request{Query: string(data)})
 	}
 	if media != "application/json" {
+		if s.Rebing {
+			return Object{"message": fmt.Sprintf("Could not decode request with content type: %q.", media)}
+		}
 		if media == "" {
 			return failure(`Missing "Content-Type" header`)
 		}
@@ -160,6 +171,9 @@ func (s Server) Handle(r *http.Request) any {
 		for i, req := range requests {
 			if !s.Batch {
 				out[i] = failure("Batched queries are not supported by this server")
+				if s.Rebing {
+					out[i] = failure("Batch request received but batching is not supported")
+				}
 			} else {
 				out[i] = s.run(r, req)
 			}
@@ -258,3 +272,6 @@ func (s Server) upload(r *http.Request) any {
 	}
 	return s.run(r, req)
 }
+
+// BadRequest identifies a Laravel transport failure before GraphQL execution.
+func BadRequest(result any) bool { obj, ok := result.(Object); return ok && obj["message"] != nil }

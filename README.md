@@ -53,11 +53,12 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-The ports use native resolvers and request limits. They do not run PHP service providers,
-Artisan generators, tracing drivers or promise adapters. Use the framework router and
-application middleware. Default validation covers executable documents, but messages,
-suggestions, ordering and positions can differ for invalid requests. Schema printing
-uses the native formatter. There is no subscription transport. See the [migration guide](docs/migrating-from-php.md).
+The ports use a request-local promise queue and typed application callbacks.
+PHP container injection, runtime reflection, global warning handlers and PHP event
+loops have no direct equivalent. Configure routes, validation and tracing in the
+application. GET always runs read-only. Go accepts up to ten multipart files in top-level variables.
+Subscription operations execute once. Neither PHP package supplies a streaming transport.
+See the [migration guide](docs/migrating-from-php.md) for examples.
 
 ## Installation and configuration
 

@@ -339,7 +339,12 @@ func (s *Schema) AssertValid() error {
 			}
 			seen[Name(v)] = true
 		}
+		union := map[string]bool{}
 		for _, m := range Members(n, "types") {
+			if union[Name(m)] {
+				return fmt.Errorf("Union type %s can only include type %s once.", name, Name(m))
+			}
+			union[Name(m)] = true
 			if t := s.Types[Name(m)]; t == nil || t.Value != "type" {
 				return s.locate(fmt.Errorf("Union type %s can only include Object types, it cannot include %s.", name, Name(m)), m)
 			}
@@ -349,14 +354,12 @@ func (s *Schema) AssertValid() error {
 			if iface == nil || iface.Value != "interface" {
 				return fmt.Errorf("Type %s must only implement Interface types, it cannot implement %s.", name, Name(i))
 			}
-			for _, f := range Members(iface, "fields") {
-				if Find(n, "fields", Name(f)) == nil {
-					return s.locate(fmt.Errorf("Interface field %s.%s expected but %s does not provide it.", Name(i), Name(f), name), f, n)
-				}
+			if err := s.contract(n, iface); err != nil {
+				return err
 			}
 		}
 	}
-	return nil
+	return s.inputCycles()
 }
 
 func (s *Schema) locate(err error, nodes ...*language.Node) error {

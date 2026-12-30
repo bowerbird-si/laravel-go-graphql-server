@@ -17,15 +17,69 @@ The [quick start](getting-started.md) performs the same operation in Go.
 | GraphQLController | laravelgraphql.Routes |
 | QueryDepth and QueryComplexity | Options.Depth and Options.Complexity |
 
-The ports use native resolvers and request limits. They do not run PHP service providers,
-Artisan generators, tracing drivers or promise adapters. Use the framework router and
-application middleware. Default validation covers executable documents, but messages,
-suggestions, ordering and positions can differ for invalid requests. Schema printing
-uses the native formatter. There is no subscription transport.
 
-Use JSON objects for resolver results and return `__typename` on interface and union
-values. Start with one schema and keep the default limits during migration.
-Test your own custom scalar conversions, authorization errors and validation messages.
+## Move a Rebing query
 
-Use top-level variables for multipart uploads. Resolve list data in one application
-call before returning it. Deferred promises do not cross requests.
+This query returns a constant string. Replace the resolver body with the application lookup.
+
+```php
+use GraphQL\Type\Definition\Type;
+use Rebing\GraphQL\Support\Query;
+
+final class Greeting extends Query
+{
+    protected $attributes = ['name' => 'greeting'];
+
+    public function type(): Type
+    {
+        return Type::nonNull(Type::string());
+    }
+
+    public function resolve(): string
+    {
+        return 'Hello';
+    }
+}
+```
+
+Use the package aliases below in the application's routes file.
+
+```go
+package routes
+
+import (
+    "context"
+    g "github.com/bowerbird-si/laravel-go-graphql-server"
+    "github.com/bowerbird-si/laravel-go-graphql-server/laravelgraphql"
+    "go.laravel.com/routing"
+)
+
+func GraphQL(router *routing.Router) error {
+    api := laravelgraphql.New(laravelgraphql.Config{})
+    api.AddSchema("default", laravelgraphql.SchemaConfig{
+        Queries: map[string]laravelgraphql.Field{
+            "greeting": {
+                Signature: ": String!",
+                Resolve: func(context.Context, g.Field) (any, error) {
+                    return "Hello", nil
+                },
+            },
+        },
+    })
+    return api.Register(router)
+}
+```
+
+POST `{"query":"{ greeting }"}` as JSON to `/graphql` or `/graphql/default`.
+The response is `{"data":{"greeting":"Hello"}}`. Each additional schema gets
+its own route, middleware and persisted query store.
+
+## Bind application behavior
+
+A privacy predicate returning false resolves to null. Authorization runs before
+validation. Rules receive public input names. Apply a dotted alias such as
+`users.*.email` to rename a nested key after validation. Message overrides are
+indexed by input path. Return `__typename` on interface and union objects.
+Keep request-specific authorization and data loaders out of the schema registry.
+
+Go accepts up to ten multipart files in top-level variables.

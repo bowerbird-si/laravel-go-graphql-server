@@ -60,3 +60,28 @@ lookup fetches all distinct keys together. If the client omits the related field
 the callback never runs. Missing keys resolve to null. Scope the lookup to one
 user and selection, including any arguments that affect which rows may be read.
 Attach the lookup function to each parent object and call it in the child resolver.
+
+## Publish a configuration and generate declarations
+
+Run these commands from your Laravel module root.
+
+```sh
+go run github.com/bowerbird-si/laravel-go-graphql-server/cmd/graphql publish graphql.json
+go run github.com/bowerbird-si/laravel-go-graphql-server/cmd/graphql make:graphql:input Lookup --oneof
+go run github.com/bowerbird-si/laravel-go-graphql-server/cmd/graphql make:graphql:query Greeting
+```
+
+Available generators are `type`, `input`, `enum`, `interface`, `union`, `scalar`,
+`query`, `mutation`, `field`, `middleware`, `executionMiddleware` and `schemaConfig`.
+Commands refuse to overwrite existing files. Edit the union members and resolver
+bodies before registering the generated declarations. Import the generated graphql package in the application.
+
+Load the JSON with `laravelgraphql.Load` and attach callbacks in code. The provider
+registers POST by default. Add GET to a schema's method list for read-only queries.
+Keep batching off unless your clients use it.
+
+## Observe execution
+
+Pass the application OpenTelemetry tracer in `SchemaConfig.Tracer` to emit operation and resolver spans.
+Spans use schema and field names. They omit raw documents, variable values and
+resolver results. Use the [migration guide](migrating-from-php.md) for a complete route.
