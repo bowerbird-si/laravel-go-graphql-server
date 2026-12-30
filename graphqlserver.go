@@ -24,8 +24,10 @@ var members = types.Members
 // Object holds named fields or arguments, for example Object{"id":"42"}.
 type Object = map[string]any
 
-// Request holds StandardServer parameters. Supply Query for a single operation.
+// batchBudget holds the allowances that the entries of one batch share.
 type batchBudget struct{ work, meta, complexity, validation int }
+
+// Request holds StandardServer parameters. Supply Query for a single operation.
 type Request struct {
 	batch          *batchBudget
 	http, readOnly bool

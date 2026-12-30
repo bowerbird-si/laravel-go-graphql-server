@@ -28,11 +28,44 @@ func Example() {
 }
 ```
 
-The example checks the greeting field. Register a map of servers through `laravelgraphql.Routes`. The key `default` serves POST at `/graphql`.
-Send a JSON body with the query below and set the content type to `application/json`.
+## Serve it on a route
+
+`laravelgraphql.Routes` registers your schemas on the Laravel router. The key `default` serves POST at `/graphql`.
+
+```go
+package routes
+
+import (
+	"context"
+
+	graphql "github.com/bowerbird-si/laravel-go-graphql-server"
+	"github.com/bowerbird-si/laravel-go-graphql-server/laravelgraphql"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+)
+
+func API(router *routing.Router, _ *config.Config) {
+	schema, err := graphql.New(`type Query { greeting(name: String = "world"): String! }`, graphql.Options{
+		Resolvers: map[string]graphql.Resolver{
+			"Query.greeting": func(_ context.Context, field graphql.Field) (any, error) {
+				name, _ := field.Arguments["name"].(string)
+				return "Hello, " + name, nil
+			},
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	laravelgraphql.Routes(router, map[string]graphql.Server{"default": {Schema: schema}})
+}
+```
+
+Send a JSON body with the content type `application/json`:
 
 ```json
-{"query":"{ greeting }"}
+{"query":"{ greeting(name: \"Ada\") }"}
 ```
+
+The answer is `{"data":{"greeting":"Hello, Ada"}}`.
 
 Read the [cookbook](cookbook.md) to add another schema or return a field error.
