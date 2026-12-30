@@ -1,13 +1,17 @@
 package graphqlserver_test
 
 import (
+	"context"
 	"fmt"
-
-	"github.com/bowerbird-si/laravel-go-graphql-server"
+	graphql "github.com/bowerbird-si/laravel-go-graphql-server"
 )
 
-// The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(graphqlserver.Version != "")
-	// Output: true
+	schema, err := graphql.Build(graphql.Options{}, "", graphql.Definition{Name: "Query", Fields: []string{"greeting: String!"}})
+	if err != nil {
+		panic(err)
+	}
+	result := schema.Execute(context.Background(), graphql.Request{Query: "{ greeting }", Root: graphql.Object{"greeting": "Hello"}})
+	fmt.Println(result["data"])
+	// Output: map[greeting:Hello]
 }

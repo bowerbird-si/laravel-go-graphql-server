@@ -1,0 +1,257 @@
+// Port of StandardServer and rebing/graphql-laravel 10.3.0 (MIT).
+package graphqlserver
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"github.com/vektah/gqlparser/v2/ast"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// Store is a schema-specific cache of persisted queries. Set an expiry in Put.
+type Store interface {
+	Get(hash string) (string, bool)
+	Put(hash, query string)
+}
+
+// Server implements GraphQL HTTP. Enable batches explicitly with Batch.
+type Server struct {
+	Schema    *Schema
+	Batch     bool
+	Persisted Store
+	Root      Object
+}
+
+// ServeHTTP handles a bounded GraphQL request.
+func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != "GET" && r.Method != "POST" {
+		w.Header().Set("Allow", "GET, POST")
+		w.WriteHeader(405)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(s.Handle(r))
+}
+
+func apq(msg, code string) Object {
+	return Object{"errors": []Object{{"message": msg, "extensions": Object{"category": "apq", "code": code}}}}
+}
+func (s Server) run(r *http.Request, req Request) Object {
+	req.Root = s.Root
+	var register string
+	if req.QueryID != "" {
+		if s.Persisted == nil {
+			return failure("Persisted queries are not supported by this server")
+		}
+		if req.Query != "" {
+			return failure("Only one of query and queryId may be provided.")
+		}
+		q, ok := s.Persisted.Get(req.QueryID)
+		if !ok {
+			return failure("PersistedQueryNotFound")
+		}
+		req.Query = q
+	}
+	if p, exists := req.Extensions["persistedQuery"]; exists {
+		if s.Persisted == nil {
+			return apq("PersistedQueryNotSupported", "PERSISTED_QUERY_NOT_SUPPORTED")
+		}
+		obj, _ := p.(Object)
+		hash, _ := obj["sha256Hash"].(string)
+		if len(hash) != 64 {
+			return apq("provided sha does not match query", "INTERNAL_SERVER_ERROR")
+		}
+		if req.Query != "" {
+			register = hash
+		}
+		if req.Query == "" {
+			var ok bool
+			req.Query, ok = s.Persisted.Get(hash)
+			if !ok {
+				return apq("PersistedQueryNotFound", "PERSISTED_QUERY_NOT_FOUND")
+			}
+		}
+		if len(req.Query) > 65536 || fmt.Sprintf("%x", sha256.Sum256([]byte(req.Query))) != hash {
+			return apq("provided sha does not match query", "INTERNAL_SERVER_ERROR")
+		}
+
+	}
+	if r.Method == "GET" {
+		doc, bad := parse(req.Query)
+		if bad != nil {
+			return bad
+		}
+		for _, op := range doc.Operations {
+			if (req.OperationName == "" || op.Name == req.OperationName) && op.Operation != ast.Query {
+				return failure("GET supports only query operation")
+			}
+		}
+	}
+	result := s.Schema.Execute(r.Context(), req)
+	if register != "" && result["errors"] == nil {
+		s.Persisted.Put(register, req.Query)
+	}
+	return result
+}
+
+const maxBody = 256 << 10
+
+// Handle returns the JSON value to pass to Laravel's web.JSON.
+func (s Server) Handle(r *http.Request) any {
+	bad := failure("Invalid GraphQL request.")
+	if r.Method == "GET" || r.Method == "POST" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+		var rawQuery string
+		if r.Method == "GET" {
+			rawQuery = r.URL.RawQuery
+		} else {
+			if r.Body == nil {
+				return bad
+			}
+			data, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+			if err != nil {
+				return bad
+			}
+			rawQuery = string(data)
+		}
+		if len(rawQuery) > maxBody {
+			return failure(limit)
+		}
+		q, err := url.ParseQuery(rawQuery)
+		if err != nil {
+			return bad
+		}
+		req := Request{QueryID: q.Get("queryId"), Query: q.Get("query"), OperationName: q.Get("operationName")}
+		for key, dst := range map[string]*Object{"variables": &req.Variables, "extensions": &req.Extensions} {
+			if raw := q.Get(key); raw != "" && !decode([]byte(raw), dst) {
+				return bad
+			}
+		}
+		return s.run(r, req)
+	}
+	if r.Method != "POST" || r.Body == nil {
+		return bad
+	}
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if media == "multipart/form-data" {
+		return s.upload(r)
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	if err != nil || len(data) > maxBody {
+		return failure(limit)
+	}
+	if media == "application/graphql" {
+		return s.run(r, Request{Query: string(data)})
+	}
+	if media != "application/json" {
+		return bad
+	}
+	data = bytes.TrimSpace(data)
+	if len(data) > 0 && data[0] == '[' {
+		var requests []Request
+		if !s.Batch || !decode(data, &requests) || len(requests) == 0 || len(requests) > 10 {
+			return bad
+		}
+		out := make([]Object, len(requests))
+		for i, req := range requests {
+			out[i] = s.run(r, req)
+		}
+		return out
+	}
+	var req Request
+	if !decode(data, &req) {
+		return bad
+	}
+	return s.run(r, req)
+}
+
+func decode(data []byte, dst any) bool {
+	d := json.NewDecoder(bytes.NewReader(data))
+	depth := 0
+	for {
+		t, err := d.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return false
+		}
+		if delim, ok := t.(json.Delim); ok {
+			switch delim {
+			case '[', '{':
+				depth++
+			case ']', '}':
+				depth--
+			}
+			if depth > 48 {
+				return false
+			}
+		}
+	}
+	return json.Unmarshal(data, dst) == nil
+}
+
+// Upload is a multipart file in a top-level Upload variable. Treat Name as untrusted.
+type Upload struct {
+	Name string
+	Data []byte `json:"-"`
+}
+
+func (s Server) upload(r *http.Request) Object {
+	bad := failure("Invalid upload.")
+	r.Body = http.MaxBytesReader(nil, r.Body, 2<<20)
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return bad
+	}
+	var req Request
+	var mapping map[string][]string
+	files := map[string]*Upload{}
+	for i := 0; i < 14; i++ {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return bad
+		}
+		data, err := io.ReadAll(part)
+		if err != nil {
+			return bad
+		}
+		switch part.FormName() {
+		case "operations":
+			if len(data) > maxBody || !decode(data, &req) {
+				return bad
+			}
+		case "map":
+			if len(data) > 4096 || !decode(data, &mapping) {
+				return bad
+			}
+		default:
+			files[part.FormName()] = &Upload{part.FileName(), data}
+		}
+	}
+	if len(mapping) == 0 || len(mapping) > 10 || len(files) != len(mapping) {
+		return bad
+	}
+	for key, paths := range mapping {
+		if files[key] == nil || len(paths) == 0 {
+			return bad
+		}
+		for _, path := range paths {
+			name, ok := strings.CutPrefix(path, "variables.")
+			v, exists := req.Variables[name]
+			if !ok || !exists || v != nil || strings.Contains(name, ".") {
+				return bad
+			}
+			req.Variables[name] = files[key]
+		}
+	}
+	return s.run(r, req)
+}
