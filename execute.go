@@ -182,7 +182,7 @@ func (e *execution) resolve(typ string, parent Object, f *selected, def *node) (
 		if cause := recover(); cause != nil {
 			if _, ok := cause.(argumentError); ok {
 				err = cause.(argumentError)
-			} else if cause == budgetError || cause == context.Canceled || cause == context.DeadlineExceeded {
+			} else if cause == budgetError || cause == metaBudgetError || cause == context.Canceled || cause == context.DeadlineExceeded {
 				panic(cause)
 			} else {
 				err = fmt.Errorf("%v", cause)
@@ -235,6 +235,9 @@ func (e *execution) spend(meta bool, n int) {
 	}
 	if n > *budget {
 		*budget = 0
+		if meta {
+			panic(metaBudgetError)
+		}
 		panic(budgetError)
 	}
 	*budget -= n

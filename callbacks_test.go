@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/bowerbird-si/laravel-go-graphql-server/language"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -246,5 +247,45 @@ func TestBatchWork(t *testing.T) {
 	b, _ := json.Marshal(server.Handle(req))
 	if !strings.HasPrefix(string(b), `[{"data":{"x":1}}`) || !strings.Contains(string(b), "execution_budget") {
 		t.Fatal(string(b))
+	}
+}
+
+func TestIntrospectionAllowance(t *testing.T) {
+	doc, err := os.ReadFile("tests/reference/introspection.graphql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sdl strings.Builder
+	sdl.WriteString("type Query{x:Int t:T0} ")
+	for i := range 500 {
+		fmt.Fprintf(&sdl, `"Application model %d" type T%d{`, i, i)
+		for j := range 12 {
+			fmt.Fprintf(&sdl, `"Describes field %d." f%d(a:Int=1 b:[Int!]):[T%d!]! `, j, j, (i*7+j)%500)
+		}
+		sdl.WriteString("} ")
+	}
+	schema, err := New(sdl.String(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := schema.Execute(t.Context(), Request{Query: string(doc)})
+	if out["errors"] != nil {
+		t.Fatal(out["errors"])
+	}
+	schema, err = New("type Query{x:Int}", Options{IntrospectionBudget: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/", strings.NewReader(`[{"query":"{__schema{queryType{name}}}"},{"query":"{x}"}]`))
+	req.Header.Set("Content-Type", "application/json")
+	b, _ := json.Marshal((Server{Schema: schema, Batch: true, Root: Object{"x": 1}}).Handle(req))
+	if !strings.Contains(string(b), "introspection_budget") || !strings.Contains(string(b), "whole batch") || !strings.Contains(string(b), `"x":1`) {
+		t.Fatal(string(b))
+	}
+	budget := &batchBudget{work: 100, meta: 100, complexity: 10, validation: 1}
+	for range 2 {
+		if v := schema.Execute(t.Context(), Request{Query: "{x}", batch: budget}); !strings.Contains(fmt.Sprint(v), "Validation budget") {
+			t.Fatal(v)
+		}
 	}
 }

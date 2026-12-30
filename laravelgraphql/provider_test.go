@@ -71,3 +71,18 @@ func TestRequestContext(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestRegistry(t *testing.T) {
+	p := New(Config{Schemas: map[string]SchemaConfig{"default": {SDL: "type Query{x:Int}"}}})
+	for range 24 {
+		t.Run("request", func(t *testing.T) {
+			t.Parallel()
+			if _, err := p.Schema(""); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := p.Query(t.Context(), "", g.Request{Query: "{x}", Root: g.Object{"x": 3}}); err != nil || out["errors"] != nil {
+				t.Fatal(out, err)
+			}
+		})
+	}
+}

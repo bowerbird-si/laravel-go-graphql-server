@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/bowerbird-si/laravel-go-graphql-server/internal/scaffold"
+	"maps"
 	"net/http"
 	"os"
 	"sort"
 	"strings"
+	"sync"
 
 	g "github.com/bowerbird-si/laravel-go-graphql-server"
 	"go.laravel.com/routing"
@@ -28,6 +30,9 @@ type Config struct {
 
 // SchemaConfig combines public route settings with application callbacks.
 type SchemaConfig struct {
+	IntrospectionBudget   int                                `json:"introspection_budget,omitempty"`
+	MaxUploadBytes        int64                              `json:"max_upload_bytes,omitempty"`
+	MaxUploadFiles        int                                `json:"max_upload_files,omitempty"`
 	MaxBatchSize          int                                `json:"max_batch_size,omitempty"`
 	ExecutionBudget       int                                `json:"execution_budget,omitempty"`
 	Headers               map[string]string                  `json:"headers,omitempty"`
@@ -182,6 +187,7 @@ func (f Field) resolve(ctx context.Context, info g.Field) (any, error) {
 
 // GraphQL owns a schema and type registry. Configure it before serving requests.
 type GraphQL struct {
+	mu      sync.Mutex
 	config  Config
 	servers map[string]g.Server
 }
@@ -222,25 +228,49 @@ func Make(dir, command, name string, oneOf bool) (string, error) {
 }
 
 // AddType registers an SDL definition and clears dependent schemas.
-func (p *GraphQL) AddType(name, sdl string) { p.config.Types[name] = sdl; clear(p.servers) }
+func (p *GraphQL) AddType(name, sdl string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.config.Types[name] = sdl
+	clear(p.servers)
+}
 
 // Type looks up a registered type definition.
-func (p *GraphQL) Type(name string) string { return p.config.Types[name] }
+func (p *GraphQL) Type(name string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.config.Types[name]
+}
 
 // ClearType removes a registered type.
-func (p *GraphQL) ClearType(name string) { delete(p.config.Types, name); clear(p.servers) }
+func (p *GraphQL) ClearType(name string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.config.Types, name)
+	clear(p.servers)
+}
 
 // AddSchema registers a schema configuration.
 func (p *GraphQL) AddSchema(name string, c SchemaConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	p.config.Schemas[name] = c
 	delete(p.servers, name)
 }
 
 // ClearSchema discards a cached instance.
-func (p *GraphQL) ClearSchema(name string) { delete(p.servers, name) }
+func (p *GraphQL) ClearSchema(name string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.servers, name)
+}
 
 // Schema returns the cached executable server for a configured schema.
 func (p *GraphQL) Schema(name string) (g.Server, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
 	if name == "" {
 		name = p.config.Default
 	}
@@ -269,6 +299,12 @@ func (p *GraphQL) Schema(name string) (g.Server, error) {
 	}
 	if c.MaxBatchSize < 0 || c.MaxBatchSize > 10 || c.APQTTL < 0 {
 		return g.Server{}, fmt.Errorf("expected max_batch_size 1..10 and positive apq_ttl")
+	}
+	if c.MaxUploadBytes < 0 || c.MaxUploadFiles < 0 || c.MaxUploadFiles > 10 {
+		return g.Server{}, fmt.Errorf("expected positive max_upload_bytes and max_upload_files in 1..10")
+	}
+	if c.IntrospectionBudget != 0 {
+		opt.IntrospectionBudget = c.IntrospectionBudget
 	}
 	if c.ExecutionBudget != 0 {
 		opt.ExecutionBudget = c.ExecutionBudget
@@ -332,7 +368,7 @@ func (p *GraphQL) Schema(name string) (g.Server, error) {
 	for k, v := range c.Headers {
 		headers.Set(k, v)
 	}
-	server := g.Server{Schema: schema, Batch: c.Batch, MaxBatchSize: c.MaxBatchSize, Persisted: store, Rebing: true, Headers: headers, Pretty: c.Pretty, EscapeHTML: c.EscapeHTML, QueryIDPrefix: c.QueryIDPrefix, CsrfGuard: c.CsrfGuard}
+	server := g.Server{Schema: schema, MaxUploadFiles: c.MaxUploadFiles, MaxUploadBytes: c.MaxUploadBytes, Batch: c.Batch, MaxBatchSize: c.MaxBatchSize, Persisted: store, Rebing: true, Headers: headers, Pretty: c.Pretty, EscapeHTML: c.EscapeHTML, QueryIDPrefix: c.QueryIDPrefix, CsrfGuard: c.CsrfGuard}
 	p.servers[name] = server
 	return server, nil
 }
@@ -348,7 +384,10 @@ func (p *GraphQL) Query(ctx context.Context, name string, r g.Request) (g.Object
 
 // Register installs named and default routes with per-schema middleware.
 func (p *GraphQL) Register(router *routing.Router) error {
-	for name, c := range p.config.Schemas {
+	p.mu.Lock()
+	configs := maps.Clone(p.config.Schemas)
+	p.mu.Unlock()
+	for name, c := range configs {
 		server, err := p.Schema(name)
 		if err != nil {
 			return err
@@ -407,8 +446,11 @@ func (p *GraphQL) Register(router *routing.Router) error {
 func registerHTTP(router *routing.Router, method, path string, handler http.Handler, layers []web.Middleware) {
 	route := router.Handle(method+" "+path, handler)
 	route.Middleware(layers...)
-	route.Middleware(web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
-		return next(r.WithHTTP(withRequest(r)))
+	route.Middleware(web.MiddlewareFunc(func(r *web.Request, _ web.Next) *web.Response {
+		out := &bufferedResponse{response: web.Text("")}
+		handler.ServeHTTP(out, withRequest(r))
+		out.response.Body = out.Bytes()
+		return out.response
 	}))
 }
 
@@ -423,3 +465,12 @@ func RequestFrom(ctx context.Context) *web.Request {
 	req, _ := ctx.Value(requestKey{}).(*web.Request)
 	return req
 }
+
+// Complete GraphQL before the session and other route middleware unwind.
+type bufferedResponse struct {
+	bytes.Buffer
+	response *web.Response
+}
+
+func (b *bufferedResponse) Header() http.Header    { return b.response.Header }
+func (b *bufferedResponse) WriteHeader(status int) { b.response.Status = status }

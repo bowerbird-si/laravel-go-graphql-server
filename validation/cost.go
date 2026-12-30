@@ -102,6 +102,10 @@ func (c *context) limits(d *node, complexity bool) {
 // OperationCost measures a validated operation with the effective argument values.
 func OperationCost(schema *types.Schema, op *node, fragments map[string]*node, opt Options) int {
 	c := context{schema: schema, fragments: fragments, opt: opt, budget: 32768}
+	if opt.Remaining != nil {
+		c.budget = *opt.Remaining
+		defer func() { *opt.Remaining = max(c.budget, 0) }()
+	}
 	m := c.measure(op.Child("selectionSet"), map[*node]metrics{}, 0, schema.Roots[op.Value])
 	if len(c.errors) > 0 || m.cycle {
 		return math.MaxInt

@@ -33,6 +33,8 @@ type Rule func(*types.Schema, *language.Node) []Error
 
 // Options selects rules by PHP class name. A nil rule map enables default validation.
 type Options struct {
+	// Remaining shares validation work across sequential batch entries.
+	Remaining            *int
 	FieldCost            func(string, *language.Node, int) int
 	Rules                map[string]bool
 	Custom               []Rule
@@ -114,6 +116,13 @@ func (c *context) unique(seen map[string]*node, kind string, n *node) {
 // Validate visits the AST in document order. Selection limits apply independently of rule filtering.
 func Validate(schema *types.Schema, doc *node, opt Options) []Error {
 	c := context{compared: map[[2]*node]bool{}, schema: schema, opt: opt, errors: []Error{}, fragments: map[string]*node{}, used: map[string]bool{}, visited: map[string]bool{}, uses: map[*node][]usage{}, budget: 32768, directiveDefs: map[string]*node{}}
+	if opt.Remaining != nil {
+		if *opt.Remaining <= 0 {
+			return []Error{{Message: "Validation budget exceeded."}}
+		}
+		c.budget = *opt.Remaining
+		defer func() { *opt.Remaining = max(c.budget, 0) }()
+	}
 	ops := 0
 	for _, d := range doc.Children {
 		switch d.Kind {

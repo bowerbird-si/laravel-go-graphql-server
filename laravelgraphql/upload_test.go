@@ -115,3 +115,39 @@ func TestRegisteredHTTP(t *testing.T) {
 		}
 	}
 }
+
+func TestUploadSize(t *testing.T) {
+	p := New(Config{})
+	p.AddSchema("default", SchemaConfig{RouteMiddleware: []web.Middleware{web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		limits := r.Limits()
+		limits.Body = 6 << 20
+		r.SetLimits(limits)
+		return next(r)
+	})}, MaxUploadBytes: 6 << 20, MaxUploadFiles: 1, SDL: "scalar Upload type Query{x:Int}", Mutations: map[string]Field{"size": {Signature: "(file:Upload!):Int", Resolve: func(_ context.Context, f g.Field) (any, error) { return len(f.Arguments["file"].(g.Upload).Data), nil }}}})
+	router := routing.New()
+	if err := p.Register(router); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := router.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kernel := web.Kernel{Handler: handler, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	var b bytes.Buffer
+	writer := multipart.NewWriter(&b)
+	writer.WriteField("operations", `{"query":"mutation($x:Upload!){size(file:$x)}","variables":{"x":null}}`)
+	writer.WriteField("map", `{"0":["variables.x"]}`)
+	file, err := writer.CreateFormFile("0", "large.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Write(make([]byte, 5<<20))
+	writer.Close()
+	req := httptest.NewRequest("POST", "/graphql", &b)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	w := httptest.NewRecorder()
+	kernel.ServeHTTP(w, req)
+	if w.Body.String() != `{"data":{"size":5242880}}` {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

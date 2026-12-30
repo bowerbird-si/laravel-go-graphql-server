@@ -25,7 +25,7 @@ var members = types.Members
 type Object = map[string]any
 
 // Request holds StandardServer parameters. Supply Query for a single operation.
-type batchBudget struct{ work, meta, complexity int }
+type batchBudget struct{ work, meta, complexity, validation int }
 type Request struct {
 	batch          *batchBudget
 	http, readOnly bool
@@ -60,22 +60,22 @@ func (e ClientError) Error() string { return e.Message }
 
 // Options sets schema policy. Zero values retain the default budgets.
 type Options struct {
-	ExecutionBudget             int
-	Policies                    map[string][]Policy
-	ResolveType                 map[string]func(context.Context, Object) string
-	IsTypeOf                    map[string]func(context.Context, Object) bool
-	Visible                     func(object, field string) bool
-	TypeLoader                  func(string) (string, error)
-	LoadTypes                   []string
-	FieldComplexity             map[string]func(int, Object) int
-	Report                      func(context.Context, []any, error)
-	ErrorFormatter              func(Object) Object
-	ErrorsHandler               func([]Object) []Object
-	RejectUnusedVariables       bool
-	Depth, Complexity           int
-	DisableIntrospection, Debug bool
-	Resolvers                   map[string]Resolver
-	Scalars                     map[string]func(any) (any, error)
+	ExecutionBudget, IntrospectionBudget int
+	Policies                             map[string][]Policy
+	ResolveType                          map[string]func(context.Context, Object) string
+	IsTypeOf                             map[string]func(context.Context, Object) bool
+	Visible                              func(object, field string) bool
+	TypeLoader                           func(string) (string, error)
+	LoadTypes                            []string
+	FieldComplexity                      map[string]func(int, Object) int
+	Report                               func(context.Context, []any, error)
+	ErrorFormatter                       func(Object) Object
+	ErrorsHandler                        func([]Object) []Object
+	RejectUnusedVariables                bool
+	Depth, Complexity                    int
+	DisableIntrospection, Debug          bool
+	Resolvers                            map[string]Resolver
+	Scalars                              map[string]func(any) (any, error)
 	// Literals maps scalar names to checks. A nonempty string is a public rejection reason.
 	Literals    map[string]func(*language.Node) string
 	ScalarTypes map[string]types.Scalar
@@ -145,7 +145,7 @@ func FromSchema(source *types.Schema, opt Options) (*Schema, error) {
 		}
 		schema.Scalars[k] = scalar
 	}
-	if opt.Depth < 0 || opt.Depth > 32 || opt.Complexity < 0 || opt.Complexity > 1000 || opt.ExecutionBudget < 0 {
+	if opt.Depth < 0 || opt.Depth > 32 || opt.Complexity < 0 || opt.Complexity > 1000 || opt.ExecutionBudget < 0 || opt.IntrospectionBudget < 0 {
 		return nil, errors.New("expected depth 1..32, complexity 1..1000 and a positive execution budget (zero selects defaults)")
 	}
 	if opt.Depth == 0 {
@@ -153,6 +153,9 @@ func FromSchema(source *types.Schema, opt Options) (*Schema, error) {
 	}
 	if opt.Complexity == 0 {
 		opt.Complexity = 500
+	}
+	if opt.IntrospectionBudget == 0 {
+		opt.IntrospectionBudget = 2000000
 	}
 	if opt.ExecutionBudget == 0 {
 		opt.ExecutionBudget = 1000000
@@ -251,6 +254,15 @@ func Build(options Options, sdl string, types ...Definition) (*Schema, error) {
 func failure(msg string) Object { return Object{"errors": []Object{{"message": msg}}} }
 
 const limit = "Request limit exceeded."
+const metaBudgetError = "Introspection budget exceeded (introspection_budget)."
+
+func (r Request) limitError(msg string) Object {
+	if r.batch != nil {
+		msg += " This limit applies to the whole batch."
+	}
+	return failure(msg)
+}
+
 const budgetError = "Execution budget exceeded (execution_budget)."
 const internal = "Internal server error"
 
@@ -342,8 +354,8 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 				s.opt.Report(ctx, nil, v)
 				result = failure(internal)
 			default:
-				if cause == budgetError {
-					result = failure(budgetError)
+				if cause == budgetError || cause == metaBudgetError {
+					result = r.limitError(fmt.Sprint(cause))
 				} else {
 					s.opt.Report(ctx, nil, fmt.Errorf("%v", cause))
 					result = failure(internal)
@@ -423,7 +435,14 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 			return failure("The following variables were provided but not consumed: " + strings.Join(keys, ", "))
 		}
 	}
-	errs := validation.Validate(s.schema, doc, validation.Options{DisableIntrospection: s.opt.DisableIntrospection, Custom: s.opt.Rules})
+	options := validation.Options{DisableIntrospection: s.opt.DisableIntrospection, Custom: s.opt.Rules}
+	if r.batch != nil {
+		options.Remaining = &r.batch.validation
+	}
+	errs := validation.Validate(s.schema, doc, options)
+	if r.batch != nil && r.batch.validation <= 0 {
+		return r.limitError("Validation budget exceeded.")
+	}
 	if len(errs) > 0 {
 		items := []Object{}
 		for _, err := range errs {
@@ -448,7 +467,7 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 	if root == "" {
 		return Object{"errors": []Object{{"message": "Schema is not configured for " + op.Value + "s.", "locations": location(op)}}}
 	}
-	ex := execution{ctx: ctx, s: s, vars: Object{}, remaining: s.opt.ExecutionBudget, metaRemaining: 1000000, frags: frags, order: order, mutation: op.Value == "mutation"}
+	ex := execution{ctx: ctx, s: s, vars: Object{}, remaining: s.opt.ExecutionBudget, metaRemaining: s.opt.IntrospectionBudget, frags: frags, order: order, mutation: op.Value == "mutation"}
 	limitCost := s.opt.Complexity
 	if b := r.batch; b != nil {
 		ex.remaining, ex.metaRemaining, limitCost = b.work, b.meta, b.complexity
@@ -464,7 +483,7 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 			flags[k] = b
 		}
 	}
-	cost := validation.OperationCost(s.schema, op, frags, validation.Options{Variables: flags, FieldCost: func(parent string, f *node, child int) int {
+	cost := validation.OperationCost(s.schema, op, frags, validation.Options{Remaining: options.Remaining, Variables: flags, FieldCost: func(parent string, f *node, child int) int {
 		fn := s.opt.FieldComplexity[parent+"."+name(f)]
 		if fn == nil {
 			return child + 1
@@ -473,8 +492,11 @@ func (s *Schema) execute(ctx context.Context, r Request, order map[string][]stri
 		ex.account(args, 0)
 		return fn(child, args)
 	}})
+	if r.batch != nil && r.batch.validation <= 0 {
+		return r.limitError("Validation budget exceeded.")
+	}
 	if cost > limitCost {
-		return failure(fmt.Sprintf("Max query complexity should be %d but got %d.", limitCost, cost))
+		return r.limitError(fmt.Sprintf("Max query complexity should be %d but got %d.", limitCost, cost))
 	}
 	if r.batch != nil {
 		r.batch.complexity -= cost

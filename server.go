@@ -22,6 +22,8 @@ type Store interface {
 
 // Server implements GraphQL HTTP. Enable batches explicitly with Batch.
 type Server struct {
+	MaxUploadBytes                int64
+	MaxUploadFiles                int
 	Schema                        *Schema
 	QueryIDPrefix                 string
 	MaxBatchSize                  int
@@ -190,7 +192,7 @@ func (s Server) Handle(r *http.Request) any {
 			return bad
 		}
 		out := make([]any, len(requests))
-		b := &batchBudget{s.Schema.opt.ExecutionBudget, 1000000, s.Schema.opt.Complexity}
+		b := &batchBudget{s.Schema.opt.ExecutionBudget, s.Schema.opt.IntrospectionBudget, s.Schema.opt.Complexity, 32768}
 		for i, req := range requests {
 			req.batch = b
 			if !s.Batch {
@@ -248,7 +250,16 @@ type Upload struct {
 
 func (s Server) upload(r *http.Request) any {
 	bad := failure("Invalid upload.")
-	const maxUpload = 2 << 20
+	maxUpload, count := s.MaxUploadBytes, s.MaxUploadFiles
+	if maxUpload == 0 {
+		maxUpload = 2 << 20
+	}
+	if count == 0 {
+		count = 10
+	}
+	if maxUpload < 1 || count < 1 || count > 10 {
+		return bad
+	}
 	if r.ContentLength > maxUpload {
 		return bad
 	}
@@ -260,7 +271,7 @@ func (s Server) upload(r *http.Request) any {
 		defer r.MultipartForm.RemoveAll()
 	}
 	form := r.MultipartForm
-	if len(form.Value) != 2 || len(form.Value["operations"]) != 1 || len(form.Value["map"]) != 1 || len(form.File) > 10 {
+	if len(form.Value) != 2 || len(form.Value["operations"]) != 1 || len(form.Value["map"]) != 1 || len(form.File) > count {
 		return bad
 	}
 	ops, rawMap := form.Value["operations"][0], form.Value["map"][0]
@@ -270,7 +281,7 @@ func (s Server) upload(r *http.Request) any {
 		return bad
 	}
 	files := map[string]*Upload{}
-	left := int64(maxUpload - len(ops) - len(rawMap))
+	left := maxUpload - int64(len(ops)+len(rawMap))
 	for key, headers := range form.File {
 		if len(headers) != 1 || headers[0].Size > left {
 			return bad
